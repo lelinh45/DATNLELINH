@@ -180,20 +180,21 @@ npm test    # 114 ca: contract, auth/OTP, consistency, hardening HTTP, secrets, 
 ```
 
 E2E an toàn (không ghi chain, không đụng DB production — dùng MongoDB local
-`bdi_e2e` tự hủy sau khi chạy):
+`bdi_e2e` tự hủy sau khi chạy). Script nằm trong `../_kho-luu-tru/` (ngoài repo):
 
 ```bash
 # Git Bash
 PORT=3001 MONGO_URI="mongodb://127.0.0.1:27017/bdi_e2e" node server.js &
-node _e2e_safe.mjs
+node ../_kho-luu-tru/_e2e_safe.mjs
 
 # Windows CMD — 2 cửa sổ terminal
 set PORT=3001&& set MONGO_URI=mongodb://127.0.0.1:27017/bdi_e2e&& node server.js
-node _e2e_safe.mjs
+node ..\_kho-luu-tru\_e2e_safe.mjs
 ```
 
 (`_e2e.mjs` gốc ghi thật lên Sepolia + DB — chỉ chạy khi cố ý kiểm thử end-to-end
-trên môi trường thật, không dùng cho regression thường ngày.)
+trên môi trường thật, không dùng cho regression thường ngày. Toàn bộ script
+một lần + tài liệu báo cáo/đồ án nằm trong `../_kho-luu-tru/`.)
 
 ## Cấu trúc
 
@@ -219,7 +220,6 @@ render.yaml                   — Blueprint deploy Render (build, env, plan free
 verify.html                   — trang tra cứu công khai, không cần đăng nhập
 partner.html                  — cổng đối tác B2B (API key)
 .npmrc                        — legacy-peer-deps (xung đột hardhat/toolbox)
-BaoCao_DeTai.html             — báo cáo đồ án đầy đủ, in được ra A4 / tải về Word
 ```
 
 ## Những giới hạn đã biết
