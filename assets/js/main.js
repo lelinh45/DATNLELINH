@@ -2687,17 +2687,22 @@ window.sealPendingSeal = async (docId) => {
         });
         if (!ok.isConfirmed) return;
         const sigs = data.signatures.map(s => s.signature);
-        const txHash = await web3.sealDocumentOnChain(docId, sigs);
+        UI.updateProgress(50, "Đang gửi giao dịch sealDocument lên chuỗi (duyệt trên MetaMask)...", "PROCESSING");
+        const { onBroadcast, onMining } = txProgressCallbacks(70);
+        const txHash = await web3.sealDocumentOnChain(docId, sigs, onBroadcast, onMining);
+        UI.updateProgress(85, "Đã sealed on-chain! Đang tải lại lịch sử...", "REFRESHING");
+        await loadTransactionHistory();
+        UI.updateProgress(100, "Đóng dấu đa chữ ký hoàn tất!", "SUCCESS");
         await Swal.fire({
             title: 'Đã đóng dấu!',
             html: `Tài liệu <b class="font-mono">${esc(docId)}</b> đã sealed.<br><a href="https://sepolia.etherscan.io/tx/${esc(txHash)}" target="_blank" rel="noopener noreferrer" class="text-accent font-mono text-xs break-all">${esc(txHash)}</a>`,
             icon: 'success', background: 'var(--panel)', color: 'var(--ink)'
         });
-        loadTransactionHistory();
     } catch (e) {
         Swal.fire({ title: 'Seal thất bại', text: getShortError(e), icon: 'error', background: 'var(--panel)', color: 'var(--ink)' });
     } finally {
         isProcessing = false;
+        setTimeout(() => UI.updateProgress(0, "Hệ thống đang rảnh", "STANDBY"), 3000);
     }
 };
 
