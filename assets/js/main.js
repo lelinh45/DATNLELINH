@@ -396,6 +396,8 @@ const PROGRESS_STAGE = {
     SIGNING: 'Bước 4/5 · Chờ ký 1 giao dịch trên Sepolia',
     SYNCING: 'Đang đồng bộ trạng thái vào Database',
     REVOKING: 'Đang ghi thu hồi lên contract',
+    MINING: 'Giao dịch đã gửi · đang chờ block xác nhận trên Sepolia',
+    REFRESHING: 'Đã đồng bộ xong · đang tải lại lịch sử & dashboard',
     SUCCESS: 'Hoàn tất', VERIFIED: 'Giám định hoàn tất', REVOKED: 'Đã thu hồi',
     FAILED: 'Thất bại', ERROR: 'Lỗi', 'NOT FOUND': 'Không tìm thấy'
 };
@@ -2081,6 +2083,15 @@ async function executeUploadCore(fileDataArray, secretKey, visibility = 'private
         });
 
         UI.updateProgress(85, useMultiSig ? "Đang chờ chữ ký MetaMask (Ký 1 lần cho tài liệu đa chữ ký)..." : "Đang chờ chữ ký MetaMask (Ký 1 lần duy nhất cho toàn bộ tệp)...", "SIGNING");
+        // Tiến trình on-chain THẬT: broadcast → poll block trong lúc mine
+        const onTxBroadcast = (tx) => {
+            const short = tx && tx.hash ? `${tx.hash.substring(0, 10)}…` : '';
+            UI.updateProgress(90, `Đã gửi giao dịch ${short} — đang chờ block xác nhận...`, "MINING");
+        };
+        const onTxMining = (info) => {
+            const short = info.hash ? `${info.hash.substring(0, 10)}…` : '';
+            UI.updateProgress(90, `Tx ${short} đang chờ mine · block #${info.block} · đã chờ ${info.elapsed}s`, "MINING");
+        };
         // Ghi từng docId + fileHash + ipfsURI lên chain trong 1 giao dịch — để verify từng tài liệu hoạt động
         // Contract v2: addDocumentsV2(ids, hashes, uris, prevIds, expiresAts) — sealed ngay.
         // Multi-sig chỉ áp cho upload ĐƠN: addDocumentV2 với requiredSigners/threshold
@@ -2091,7 +2102,8 @@ async function executeUploadCore(fileDataArray, secretKey, visibility = 'private
             txHash = await web3.addDocumentV2OnChain(
                 d.docId, d.fileHash, `ipfs://${d.ipfsCID}`,
                 d.previousDocId || '', Number(d.expiresAt) || 0,
-                multiSig.signers, multiSig.threshold
+                multiSig.signers, multiSig.threshold,
+                onTxBroadcast, onTxMining
             );
         } else {
             txHash = await web3.addDocumentsOnChain(
@@ -2099,10 +2111,12 @@ async function executeUploadCore(fileDataArray, secretKey, visibility = 'private
                 uploadedDocs.map(d => d.fileHash),
                 uploadedDocs.map(d => `ipfs://${d.ipfsCID}`),
                 uploadedDocs.map(d => d.previousDocId || ''),
-                uploadedDocs.map(d => Number(d.expiresAt) || 0)
+                uploadedDocs.map(d => Number(d.expiresAt) || 0),
+                onTxBroadcast, onTxMining
             );
         }
-        
+
+        UI.updateProgress(95, "Đã ghi on-chain! Đang lưu lô vào Database...", "SYNCING");
         // LƯU DB MONGODB
         const currentWalletAddr = web3.currentAccount ? web3.currentAccount.toLowerCase() : (window.__chainOwner || "");
         const batchData = { batchId, merkleRoot, ipfsCID: manifestUpload.ipfsCID, txHash, timestamp: Date.now(), uploader: currentWalletAddr, files: uploadedDocs };
@@ -2752,7 +2766,15 @@ window.revokeDoc = async (docId) => {
             UI.updateProgress(40, "Đang gửi lệnh thu hồi lên Blockchain (duyệt trên MetaMask)...", "REVOKING");
             let onChainDone = false;
             try {
-                await web3.revokeDocument(docId, reason);
+                await web3.revokeDocument(docId, reason,
+                    (tx) => {
+                        const short = tx && tx.hash ? `${tx.hash.substring(0, 10)}…` : '';
+                        UI.updateProgress(65, `Đã gửi giao dịch ${short} — đang chờ block xác nhận...`, "MINING");
+                    },
+                    (info) => {
+                        const short = info.hash ? `${info.hash.substring(0, 10)}…` : '';
+                        UI.updateProgress(65, `Tx ${short} đang chờ mine · block #${info.block} · đã chờ ${info.elapsed}s`, "MINING");
+                    });
                 onChainDone = true;
             } catch (chainErr) {
                 const m = String((chainErr && (chainErr.info?.error?.message || chainErr.message)) || chainErr);
@@ -2775,21 +2797,34 @@ window.revokeDoc = async (docId) => {
             // Dung lượng uploader đã được server tự trừ trong /batches/revoke (off-chain)
             // — không trừ ở client: user thường/Quản lý không có quyền ghi storage ví người khác.
 
-            // Vẽ lại toàn bộ số liệu trên màn hình
+            // Vẽ lại toàn bộ số liệu trên màn hình — mỗi hoạt động thật
+            // (roles, dashboard metrics, lịch sử chain, lịch sử thu hồi)
+            // đều có chặng tiến trình riêng thay vì nhảy cóc 65% → 100%.
+            UI.updateProgress(85, "Đang tải lại dashboard & lịch sử giao dịch...", "REFRESHING");
             if (typeof window.loadWalletRoles === 'function') window.loadWalletRoles();
-            await syncDashboardData();
+            // % quét event THẬT từ getEventsInChunks → map vào 85–98%.
+            // Hai scan chạy song song: lấy max % để thanh không bị giật lùi.
+            let refreshPct = 0;
+            const onScan = (p, label) => {
+                if (p > refreshPct) refreshPct = p;
+                UI.updateProgress(85 + Math.round(refreshPct * 0.13),
+                    `Đang tải lại ${label}... ${refreshPct}%`, "REFRESHING");
+            };
+            // allSettled: lỗi tải lại giao diện không được đánh dấu thu hồi thất bại
+            await Promise.allSettled([
+                syncDashboardData(),
+                loadTransactionHistory((p) => onScan(p, 'sổ cái giao dịch')),
+                loadRevokedHistory((p) => onScan(p, 'kho lưu trữ thu hồi'))
+            ]);
 
             UI.updateProgress(100, "Thu hồi hoàn tất!", "SUCCESS");
-            
+
             Swal.fire({
                 title: 'Thành công', icon: 'success', background: 'var(--panel)', color: 'var(--ink)',
                 text: onChainDone
                     ? 'Tài liệu đã bị thu hồi trên Blockchain và hoàn trả dung lượng.'
                     : 'Tài liệu này không có bản ghi trên contract hiện tại — đã ghi cờ thu hồi trong Database (off-chain).'
             });
-            
-            loadTransactionHistory();
-            loadRevokedHistory();
         } catch (err) {
             UI.updateProgress(0, "Lỗi tiến trình.", "ERROR");
             Swal.fire({ title: 'Thất bại', text: getShortError(err, 'Giao dịch bị từ chối hoặc bạn đã hủy ký xác thực.'), icon: 'error', background: 'var(--panel)', color: 'var(--ink)' });
@@ -2871,7 +2906,7 @@ window.runAuditReconcile = async function() {
     }
 };
 
-async function loadTransactionHistory() {
+async function loadTransactionHistory(onScan) {
     const tbody = document.getElementById('history-table-body');
     if (!tbody) return;
     const auditBtn = document.getElementById('btn-audit');
@@ -2883,12 +2918,13 @@ async function loadTransactionHistory() {
     // không tưởng app bị treo.
     const scanTd = tbody.querySelector('td');
     const scanPct = (to, latest) => {
-        if (scanTd && latest > 0) {
+        if (latest > 0) {
             const pct = Math.min(99, Math.round((to / latest) * 100));
-            scanTd.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang quét mạng lưới... ${pct}%`;
+            if (scanTd) scanTd.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang quét mạng lưới... ${pct}%`;
+            if (onScan) onScan(pct);
         }
     };
-    
+
     try {
         let html = '';
         let stt = 1;
@@ -3188,21 +3224,22 @@ async function loadTransactionHistory() {
     }
 }
 
-async function loadRevokedHistory() {
+async function loadRevokedHistory(onScan) {
     const tbody = document.getElementById('revoked-table-body');
     if (!tbody) return;
     
     tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-10 text-center text-err"><i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang truy xuất Kho lưu trữ thu hồi...</td></tr>';
     const scanTd = tbody.querySelector('td');
     const scanPct = (to, latest) => {
-        if (scanTd && latest > 0) {
+        if (latest > 0) {
             const pct = Math.min(99, Math.round((to / latest) * 100));
-            scanTd.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang quét mạng lưới... ${pct}%`;
+            if (scanTd) scanTd.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang quét mạng lưới... ${pct}%`;
+            if (onScan) onScan(pct);
         }
     };
-    
+
     try {
-        let html = ''; 
+        let html = '';
         let stt = 1;
         const seenRevoked = new Set(); // on-chain + DB cùng đánh dấu 1 tài liệu — chỉ render 1 dòng
         const partnerOrgs = await ApiService.getPartnerDocs(); // badge ĐỐI TÁC

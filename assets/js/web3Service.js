@@ -229,19 +229,36 @@ export class Web3Service {
         }
     }
 
+    // Gửi tx lên contract → báo broadcast → poll block thật trong lúc chờ mine.
+    // Dùng chung cho mọi hàm ghi on-chain để UI có tiến trình thật.
+    async _sendTxAndWait(sendFn, onBroadcast, onMining) {
+        const tx = await sendFn();
+        if (onBroadcast) onBroadcast(tx);
+        if (onMining && this.provider && tx && tx.hash) {
+            const t0 = Date.now();
+            const timer = setInterval(() => {
+                this.provider.getBlockNumber().then(bn => {
+                    onMining({ hash: tx.hash, block: bn, elapsed: Math.round((Date.now() - t0) / 1000) });
+                }).catch(() => {});
+            }, 2000);
+            try { await tx.wait(); } finally { clearInterval(timer); }
+        } else {
+            await tx.wait();
+        }
+        return tx.hash;
+    }
+
     // Contract v2: addDocumentV2(documentId, fileHash, ipfsURI, previousDocId,
     // expiresAt, requiredSigners[], requiredThreshold). Doc thường: không
     // versioning, không hạn, không multi-sig → sealed ngay.
-    async addDocumentV2OnChain(documentId, fileHash, ipfsURI, previousDocId = '', expiresAt = 0, requiredSigners = [], requiredThreshold = 0) {
+    async addDocumentV2OnChain(documentId, fileHash, ipfsURI, previousDocId = '', expiresAt = 0, requiredSigners = [], requiredThreshold = 0, onBroadcast, onMining) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
         const uri = String(ipfsURI || '');
-        const tx = await this.contract.addDocumentV2(
+        return this._sendTxAndWait(() => this.contract.addDocumentV2(
             documentId, fileHash, uri.startsWith('ipfs://') ? uri : `ipfs://${uri}`,
             previousDocId || '', Number(expiresAt) || 0,
             requiredSigners || [], Number(requiredThreshold) || 0
-        );
-        await tx.wait();
-        return tx.hash;
+        ), onBroadcast, onMining);
     }
 
     async addDocumentOnChain(docId, fileHash, ipfsCID) {
@@ -250,17 +267,15 @@ export class Web3Service {
 
     // Batch v2: addDocumentsV2(ids[], hashes[], uris[], prevIds[], expiresAts[])
     // — mọi doc sealed ngay (threshold=0), successorOf gán trong cùng tx.
-    async addDocumentsOnChain(documentIds, fileHashes, ipfsURIs, previousDocIds = [], expiresAts = []) {
+    async addDocumentsOnChain(documentIds, fileHashes, ipfsURIs, previousDocIds = [], expiresAts = [], onBroadcast, onMining) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
         const n = documentIds.length;
         // Contract yêu cầu 5 mảng CÙNG độ dài — pad mảng versioning/hạn nếu caller bỏ trống
         const pad = (arr, fill) => (arr && arr.length === n) ? arr : new Array(n).fill(fill);
-        const tx = await this.contract.addDocumentsV2(
+        return this._sendTxAndWait(() => this.contract.addDocumentsV2(
             documentIds, fileHashes, ipfsURIs,
             pad(previousDocIds, ''), pad(expiresAts, 0)
-        );
-        await tx.wait();
-        return tx.hash;
+        ), onBroadcast, onMining);
     }
 
     // Đóng dấu đa chữ ký: 1 tx chứa toàn bộ chữ ký EIP-712 của các signer.
@@ -436,11 +451,9 @@ export class Web3Service {
         return await this.getEventsInChunks(this.contract.filters.DocumentRevoked(), 'revoked_events', onProgress); 
     }
 
-    async revokeDocument(docId, reason) {
+    async revokeDocument(docId, reason, onBroadcast, onMining) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
-        const tx = await this.contract.revokeDocument(docId, reason);
-        await tx.wait();
-        return tx.hash;
+        return this._sendTxAndWait(() => this.contract.revokeDocument(docId, reason), onBroadcast, onMining);
     }
 
     async getLiveMetrics() {
