@@ -828,7 +828,11 @@ app.post('/api/wallets/sync', requireAuth, async (req, res) => {
         // khay chờ duyệt. Ví ĐÃ TỪNG được quản lý (roleGranted=true, kể cả khi đang
         // mang cờ rejected cũ) KHÔNG được tự mở — chỉ Admin mở khóa, nếu không thao
         // tác Khóa/Từ chối mất ý nghĩa.
-        if (curDoc && ((curDoc.status === 'REVOKED' && curDoc.roleGranted !== true && (curDoc.rejected === true || curDoc.role === 'BỊ KHÓA')) || curDoc.status === 'DELETED')) {
+        // CHỈ hồi sinh khi ví chủ động XIN QUYỀN LẠI (requestedRole truthy trong
+        // payload) — sync alias/lastActive thường KHÔNG được mở khóa, nếu không
+        // mọi lần ví cập nhật biệt danh là "từ chối" bị xóa → ví tự quay lại khay.
+        const isReapply = isSelf && 'requestedRole' in update && !!update.requestedRole;
+        if (curDoc && isReapply && ((curDoc.status === 'REVOKED' && curDoc.roleGranted !== true && (curDoc.rejected === true || curDoc.role === 'BỊ KHÓA')) || curDoc.status === 'DELETED')) {
             update.status = 'ACTIVE';
             update.rejected = false;
             if (curDoc.role === 'BỊ KHÓA' || curDoc.role === 'ĐÃ XÓA') update.role = 'NHẬP LIỆU';
