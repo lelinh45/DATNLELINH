@@ -403,6 +403,21 @@ const PROGRESS_STAGE = {
 };
 const WAIT_WALLET_STATUSES = new Set(['SIGNING', 'REVOKING']);
 
+// Callback tiến trình on-chain dùng chung cho thao tác quản lý ví:
+// sau broadcast → MINING, message cập nhật block thật nhờ _sendTxAndWait.
+function txProgressCallbacks(pct) {
+    return {
+        onBroadcast: (tx) => {
+            const short = tx && tx.hash ? `${tx.hash.substring(0, 10)}…` : '';
+            UI.updateProgress(pct, `Đã gửi giao dịch ${short} — đang chờ block xác nhận...`, "MINING");
+        },
+        onMining: (info) => {
+            const short = info.hash ? `${info.hash.substring(0, 10)}…` : '';
+            UI.updateProgress(pct, `Tx ${short} đang chờ mine · block #${info.block} · đã chờ ${info.elapsed}s`, "MINING");
+        }
+    };
+}
+
 UI.updateProgress = function(percent, message, status) {
     if (originalUpdateProgress) {
         originalUpdateProgress.call(UI, percent, message, status);
@@ -3917,11 +3932,13 @@ window.handleAssignRole = async function() {
         const needTx = !isViewer || (currentRank === null || currentRank > 0);
         if (needTx) {
             UI.updateProgress(50, "Đang gửi giao dịch phân quyền lên mạng Sepolia...", "PROCESSING");
-            await web3.assignRole(address, roleLevel);
+            const { onBroadcast, onMining } = txProgressCallbacks(70);
+            await web3.assignRole(address, roleLevel, onBroadcast, onMining);
         }
         const roleName = isViewer ? 'NGƯỜI XEM'
             : roleLevel === 3 ? 'ADMIN' : roleLevel === 2 ? 'QUẢN LÝ' : roleLevel === 1 ? 'NHẬP LIỆU' : 'BỊ KHÓA';
 
+        UI.updateProgress(85, "Đã ghi on-chain! Đang đồng bộ Database...", "SYNCING");
         // Truyền alias vào DB
         await ApiService.syncWalletData(address, { role: roleName, status: roleLevel === 0 && !isViewer ? 'REVOKED' : 'ACTIVE', alias: alias });
 
@@ -3934,6 +3951,7 @@ window.handleAssignRole = async function() {
         if (typeof window.loadWalletRoles === 'function') {
             // Chờ bảng ví render xong rồi cuộn tới đúng dòng ví vừa duyệt và nháy
             // sáng — admin thấy ngay ví mới xuất hiện trong bảng TÀI KHOẢN VÍ
+            UI.updateProgress(90, "Đang tải lại danh sách ví...", "REFRESHING");
             await window.loadWalletRoles();
             const row = document.querySelector(`tr[data-row-addr="${esc(address.toLowerCase())}"]`);
             if (row) {
@@ -4010,10 +4028,12 @@ window.openChangeRole = async function(address, currentRole) {
             UI.updateProgress(50, "Đang cập nhật quyền trên Blockchain...", "PROCESSING");
             // Viewer: chỉ ký assignRole(0) khi ví đang giữ quyền chain; rank 0 sẵn thì bỏ qua tx
             const rc = await web3.getUserRole(address);
+            const { onBroadcast, onMining } = txProgressCallbacks(70);
             if (newRole !== 'viewer' || (rc === null || Number(rc) > 0)) {
-                await web3.assignRole(address, newRole === 'viewer' ? 0 : parseInt(newRole));
+                await web3.assignRole(address, newRole === 'viewer' ? 0 : parseInt(newRole), onBroadcast, onMining);
             }
             const roleName = newRole === 'viewer' ? 'NGƯỜI XEM' : newRole === '2' ? 'QUẢN LÝ' : 'NHẬP LIỆU';
+            UI.updateProgress(85, "Đã ghi on-chain! Đang đồng bộ Database...", "SYNCING");
             await ApiService.syncWalletData(address, { role: roleName, status: 'ACTIVE' });
             
             UI.updateProgress(100, "Đã đổi quyền thành công!", "SUCCESS");
@@ -4050,8 +4070,10 @@ window.toggleWalletLock = async function(address, isLocked) {
         isProcessing = true;
         try {
             UI.updateProgress(40, `Đang gửi lệnh ${actionText} lên Blockchain... Vui lòng duyệt trên MetaMask!`, "PROCESSING");
-            
-            await web3.assignRole(address, roleLevel); 
+
+            const { onBroadcast, onMining } = txProgressCallbacks(65);
+            await web3.assignRole(address, roleLevel, onBroadcast, onMining);
+            UI.updateProgress(80, "Đã ghi on-chain! Đang đồng bộ Database...", "SYNCING");
             await ApiService.syncWalletData(address, { status: statusName, role: roleName });
 
             UI.updateProgress(100, `Đã ${actionText} thành công!`, "SUCCESS");
@@ -4083,10 +4105,12 @@ window.deleteWallet = async function(address) {
         isProcessing = true;
         try {
             UI.updateProgress(40, "Đang tước quyền trên Blockchain...", "PROCESSING");
-            await web3.assignRole(address, 0); 
-            
+            const { onBroadcast, onMining } = txProgressCallbacks(65);
+            await web3.assignRole(address, 0, onBroadcast, onMining);
+
             // Cập nhật DB nội bộ để ẩn ví đi — MongoDB là nguồn sự thật;
             // snapshot localStorage chỉ giữ {address, alias} cho getWalletName
+            UI.updateProgress(80, "Đã tước quyền on-chain! Đang đồng bộ Database...", "SYNCING");
             await ApiService.syncWalletData(address, { status: 'DELETED', role: 'ĐÃ XÓA' });
 
             UI.updateProgress(100, "Đã xóa ví thành công", "SUCCESS");
@@ -4330,15 +4354,21 @@ window.lockSelectedWallets = async function() {
     let successCount = 0;
     
     try {
-        UI.updateProgress(30, `Đang khóa ${selectedAddresses.length} ví... Vui lòng duyệt trên MetaMask!`, "PROCESSING");
-        
-        // Vòng lặp khóa từng ví trên Blockchain rồi đồng bộ vào Database
-        for (let addr of selectedAddresses) {
-            await web3.assignRole(addr, 0); // Lệnh 0 = Tước Quyền (Khóa)
+        const N = selectedAddresses.length;
+        // Vòng lặp khóa từng ví: % theo ví thật i/N, trong mỗi ví chia slot
+        // PROCESSING(ký) → MINING(block thật) → SYNCING(DB)
+        for (let i = 0; i < N; i++) {
+            const addr = selectedAddresses[i];
+            const base = 30 + Math.round((i / N) * 60);   // 30 → 90
+            const minePct = base + Math.round(60 / N / 2); // giữa slot ví hiện tại
+            UI.updateProgress(base, `Đang khóa ví ${i + 1}/${N}... Vui lòng duyệt trên MetaMask!`, "PROCESSING");
+            const { onBroadcast, onMining } = txProgressCallbacks(Math.min(95, minePct));
+            await web3.assignRole(addr, 0, onBroadcast, onMining); // Lệnh 0 = Tước Quyền (Khóa)
+            UI.updateProgress(Math.min(97, minePct + 5), `Đã khóa ${i + 1}/${N} — đồng bộ Database...`, "SYNCING");
             await ApiService.syncWalletData(addr, { status: 'REVOKED', role: 'BỊ KHÓA' });
             successCount++;
         }
-        
+
         UI.updateProgress(100, "Đã khóa thành công toàn bộ!", "SUCCESS");
         Swal.fire({ title: 'Hoàn tất', text: `Đã khóa thành công ${esc(successCount)} ví.`, icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
     } catch (err) {
@@ -4375,14 +4405,19 @@ window.unlockSelectedWallets = async function() {
     let successCount = 0;
 
     try {
-        UI.updateProgress(30, `Đang mở khóa ${selectedAddresses.length} ví... Vui lòng duyệt trên MetaMask!`, "PROCESSING");
-        
-        for (let addr of selectedAddresses) {
-            await web3.assignRole(addr, 1); // Lệnh 1 = Quyền Nhập Liệu (Active)
+        const N = selectedAddresses.length;
+        for (let i = 0; i < N; i++) {
+            const addr = selectedAddresses[i];
+            const base = 30 + Math.round((i / N) * 60);
+            const minePct = base + Math.round(60 / N / 2);
+            UI.updateProgress(base, `Đang mở khóa ví ${i + 1}/${N}... Vui lòng duyệt trên MetaMask!`, "PROCESSING");
+            const { onBroadcast, onMining } = txProgressCallbacks(Math.min(95, minePct));
+            await web3.assignRole(addr, 1, onBroadcast, onMining); // Lệnh 1 = Quyền Nhập Liệu (Active)
+            UI.updateProgress(Math.min(97, minePct + 5), `Đã mở khóa ${i + 1}/${N} — đồng bộ Database...`, "SYNCING");
             await ApiService.syncWalletData(addr, { status: 'ACTIVE', role: 'NHẬP LIỆU' });
             successCount++;
         }
-        
+
         UI.updateProgress(100, "Đã mở khóa thành công!", "SUCCESS");
         Swal.fire({ title: 'Hoàn tất', text: `Đã khôi phục hoạt động cho ${esc(successCount)} ví.`, icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
     } catch (err) {

@@ -434,11 +434,9 @@ export class Web3Service {
         } catch (e) { return null; }
     }
 
-    async assignRole(address, roleLevel) {
+    async assignRole(address, roleLevel, onBroadcast, onMining) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
-        const tx = await this.contract.assignRole(address, roleLevel);
-        await tx.wait();
-        return tx.hash;
+        return this._sendTxAndWait(() => this.contract.assignRole(address, roleLevel), onBroadcast, onMining);
     }
 
     async queryHistory(onProgress) {
