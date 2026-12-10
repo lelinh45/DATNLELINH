@@ -50,3 +50,11 @@ __pycache__/
 /_ui_shots/
 /_ui_sweep.mjs
 /_probe*.mjs
+
+# File cá nhân / tài liệu ôn tập — không đưa lên repo
+DEFENSE_PREP.md
+DEFENSE_PREP.docx
+_md2docx.py
+_docx.txt
+_nangcap.docx
+_read_docx.ps1
