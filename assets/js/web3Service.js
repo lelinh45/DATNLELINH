@@ -279,11 +279,9 @@ export class Web3Service {
     }
 
     // Đóng dấu đa chữ ký: 1 tx chứa toàn bộ chữ ký EIP-712 của các signer.
-    async sealDocumentOnChain(docId, signatures) {
+    async sealDocumentOnChain(docId, signatures, onBroadcast, onMining) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
-        const tx = await this.contract.sealDocument(docId, signatures);
-        await tx.wait();
-        return tx.hash;
+        return this._sendTxAndWait(() => this.contract.sealDocument(docId, signatures), onBroadcast, onMining);
     }
 
     // Tra docId bản mới kế thừa doc này ("" = chưa có / không phải bản cũ)
@@ -406,11 +404,9 @@ export class Web3Service {
         };
     }
 
-    async addMerkleBatch(batchId, merkleRoot, ipfsURI) {
+    async addMerkleBatch(batchId, merkleRoot, ipfsURI, onBroadcast, onMining) {
         if (!this.contract) throw new Error("Chưa kết nối Smart Contract");
-        const tx = await this.contract.addMerkleBatch(batchId, merkleRoot, ipfsURI);
-        await tx.wait();
-        return tx.hash;
+        return this._sendTxAndWait(() => this.contract.addMerkleBatch(batchId, merkleRoot, ipfsURI), onBroadcast, onMining);
     }
 
     async getDocumentFromChain(docId) {

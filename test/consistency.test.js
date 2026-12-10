@@ -209,5 +209,5 @@ test('Viewer: auto-sync không đè NGƯỜI XEM thành BỊ KHÓA; assign xử 
     assert.ok(syncBlock.includes("isViewer") && syncBlock.includes("'NGƯỜI XEM'"), 'auto-sync phải giữ NGƯỜI XEM khi rank 0');
     const assignBlock = mainJs.slice(mainJs.indexOf('window.handleAssignRole'), mainJs.indexOf('window.handleAssignRole') + 5500);
     assert.ok(assignBlock.includes("rawLevel === 'viewer'"), 'handleAssignRole phải nhận option viewer');
-    assert.ok(assignBlock.includes("assignRole(address, roleLevel)"), 'ví đang có quyền chain vẫn phải ký tx tước');
+    assert.ok(assignBlock.includes("assignRole(address, roleLevel"), 'ví đang có quyền chain vẫn phải ký tx tước');
 });
