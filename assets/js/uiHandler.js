@@ -2,7 +2,7 @@ import { esc } from './sanitize.js?v=20261122';
 
 export const UI = {
     switchMenu(menuName) {
-        const menus = ['upload', 'verify', 'history', 'revoked', 'apikeys', 'rpc', 'template', 'settings'];
+        const menus = ['upload', 'verify', 'history', 'revoked', 'apikeys', 'rpc', 'settings'];
         const titles = {
             'upload': 'Mã Hóa & Lưu Trữ Phi Tập Trung',
             'verify': 'Giám Định Tính Toàn Vẹn',
@@ -10,7 +10,6 @@ export const UI = {
             'revoked': 'Kho Lưu Trữ Tài Liệu Vô Hiệu Hóa',
             'apikeys': 'Quản Lý API Keys & Tích Hợp',
             'rpc': 'Cấu Hình Mạng Blockchain (RPC Node)',
-            'template': 'Tùy Biến Mẫu Chứng Nhận Số',
             'settings': 'Cài Đặt Hệ Thống & Cảnh Báo'
         };
         const titleEl = document.getElementById('page-title');

@@ -159,10 +159,6 @@ tailwind.config = { theme: { extend: {
                 <i class="fa-solid fa-network-wired w-5 text-center"></i>
                 <span class="font-medium text-sm">Cấu Hình Node RPC</span>
               </a>
-              <a href="#" id="nav-template" onclick="switchUI('tab-template', this)" class="menu-item">
-                <i class="fa-solid fa-file-pdf w-5 text-center"></i>
-                <span class="font-medium text-sm">Mẫu Chứng Nhận</span>
-              </a>
               <a href="#" id="nav-settings" onclick="switchUI('tab-settings', this)" class="menu-item">
                 <i class="fa-solid fa-gear w-5 text-center"></i>
                 <span class="font-medium text-sm">Cài Đặt Chung</span>
@@ -650,23 +646,6 @@ tailwind.config = { theme: { extend: {
                             </button>
                         </div>
 
-                        <!-- TAB 8: TEMPLATE CHỨNG NHẬN -->
-                        <div id="tab-template" class="flex-1 flex flex-col min-h-0 hidden">
-                            <label class="block text-xs font-bold text-muted mb-4 uppercase tracking-wider">Tùy chọn hiển thị phôi PDF</label>
-                            <div class="grid grid-cols-2 gap-4 flex-1 min-h-0 overflow-y-auto content-start">
-                                <div id="tpl-standard" onclick="selectTemplate('standard')" class="border-2 border-accent bg-accent-soft rounded-md p-4 cursor-pointer relative transition duration-200">
-                                    <div id="icon-standard" class="absolute top-2 right-2 text-accent"><i class="fa-solid fa-circle-check"></i></div>
-                                    <h6 class="text-ink font-bold mb-2">Mẫu Tiêu Chuẩn (Standard)</h6>
-                                    <p class="text-xs text-muted">Hiển thị đầy đủ thông tin băm, ID, ví xác nhận và mã QR code truyền thống.</p>
-                                </div>
-                                <div id="tpl-minimal" onclick="selectTemplate('minimal')" class="border-2 border-line bg-sunken rounded-md p-4 cursor-pointer hover:border-line-strong transition duration-200 relative">
-                                    <div id="icon-minimal" class="absolute top-2 right-2 text-accent hidden"><i class="fa-solid fa-circle-check"></i></div>
-                                    <h6 class="text-ink font-bold mb-2">Mẫu Tối Giản (Minimalist)</h6>
-                                    <p class="text-xs text-muted">Chỉ hiển thị con dấu xác nhận On-chain và mã QR quét nhanh.</p>
-                                </div>
-                            </div>
-                        </div>
-
                         <!-- TAB 9: SETTINGS -->
                         <div id="tab-settings" class="flex-1 flex flex-col min-h-0 hidden overflow-y-auto">
                             <label class="block text-xs font-bold text-muted mb-4 uppercase tracking-wider">Thiết lập bảo mật & Cảnh báo</label>
@@ -701,6 +680,22 @@ tailwind.config = { theme: { extend: {
                                     <div class="flex items-center gap-3 mt-3">
                                         <button id="btn-save-email" class="bg-ok hover:brightness-110 disabled:bg-hover disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded-lg transition shrink-0">Lưu</button>
                                         <span id="contact-saved-hint" class="text-[11px] text-ok hidden"><i class="fa-solid fa-circle-check me-1"></i>Đã lưu — bấm "Thay đổi" để chỉnh sửa</span>
+                                    </div>
+                                </div>
+                                <div class="bg-sunken p-4 rounded-lg border border-line">
+                                    <h6 class="text-soft font-bold text-sm mb-1">Mẫu chứng nhận PDF</h6>
+                                    <p class="text-xs text-faint mt-1 mb-3">Áp dụng khi tải Báo cáo Chứng thực — lưu trên trình duyệt này.</p>
+                                    <div class="grid grid-cols-2 gap-3">
+                                        <div id="tpl-standard" onclick="selectTemplate('standard')" class="border-2 border-accent bg-accent-soft rounded-md p-3 cursor-pointer relative transition duration-200">
+                                            <div id="icon-standard" class="absolute top-1.5 right-1.5 text-accent text-xs"><i class="fa-solid fa-circle-check"></i></div>
+                                            <h6 class="text-ink font-bold text-sm mb-1">Tiêu Chuẩn</h6>
+                                            <p class="text-[11px] text-muted">Đầy đủ băm, ID, ví xác nhận và mã QR.</p>
+                                        </div>
+                                        <div id="tpl-minimal" onclick="selectTemplate('minimal')" class="border-2 border-line bg-panel rounded-md p-3 cursor-pointer hover:border-line-strong transition duration-200 relative">
+                                            <div id="icon-minimal" class="absolute top-1.5 right-1.5 text-accent text-xs hidden"><i class="fa-solid fa-circle-check"></i></div>
+                                            <h6 class="text-ink font-bold text-sm mb-1">Tối Giản</h6>
+                                            <p class="text-[11px] text-muted">Chỉ con dấu On-chain và mã QR quét nhanh.</p>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -996,7 +991,7 @@ tailwind.config = { theme: { extend: {
     <script type="module" src="assets/js/main.js?v=20261122"></script>
     <script>
     function switchUI(tabId, clickedElement) {
-        const allTabs = ['tab-pending', 'tab-dashboard', 'tab-upload', 'tab-verify', 'tab-history', 'tab-revoked', 'tab-roles', 'tab-apikeys', 'tab-rpc', 'tab-template', 'tab-settings'];
+        const allTabs = ['tab-pending', 'tab-dashboard', 'tab-upload', 'tab-verify', 'tab-history', 'tab-revoked', 'tab-roles', 'tab-apikeys', 'tab-rpc', 'tab-settings'];
         allTabs.forEach(id => {
             const el = document.getElementById(id);
             if(el) el.classList.add('hidden');

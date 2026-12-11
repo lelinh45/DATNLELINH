@@ -752,7 +752,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 1000);
     }
 
-    const menus = ['upload', 'verify', 'history', 'revoked', 'roles', 'apikeys', 'rpc', 'template', 'settings'];
+    const menus = ['upload', 'verify', 'history', 'revoked', 'roles', 'apikeys', 'rpc', 'settings'];
     menus.forEach(menu => {
         const menuBtn = document.getElementById(`nav-${menu}`) || document.getElementById(`menu-${menu}`);
         if (menuBtn) {
