@@ -239,6 +239,10 @@ tailwind.config = { theme: { extend: {
                     <button id="btn-connect" class="bg-accent hover:brightness-110 text-white px-5 py-1.5 rounded-full text-sm font-bold transition">
                         <i class="fa-brands fa-ethereum me-2"></i> Kết nối Ví
                     </button>
+                    <!-- NÚT ĐĂNG XUẤT (chỉ hiện sau khi đăng nhập) -->
+                    <button id="btn-logout" class="hidden bg-sunken hover:bg-hover text-err border border-err px-4 py-1.5 rounded-full text-sm font-bold transition" title="Đăng xuất khỏi hệ thống">
+                        <i class="fa-solid fa-right-from-bracket me-1"></i> Đăng xuất
+                    </button>
                     
                     <!-- Đã xóa bỏ hoàn toàn dòng code hiển thị địa chỉ ví ở góc phải -->
                 </div>
@@ -630,7 +634,7 @@ tailwind.config = { theme: { extend: {
                         <!-- TAB 7: RPC NODE -->
                         <div id="tab-rpc" class="flex-1 flex flex-col min-h-0 hidden overflow-y-auto">
                             <label class="block text-xs font-bold text-muted mb-3 uppercase tracking-wider">Kết nối mạng lưới chuỗi khối (Blockchain Node)</label>
-                            <p class="text-[11px] text-faint mb-3">Áp dụng cho tra cứu on-chain công khai (trang Verify). Giao dịch ghi vẫn đi qua mạng của ví MetaMask.</p>
+                            <p class="text-[11px] text-faint mb-3">Áp dụng cho mọi truy vấn chỉ-đọc on-chain (Verify, Sổ cái, Dashboard, tra quyền). Giao dịch ghi &amp; chữ ký vẫn đi qua mạng của ví MetaMask. Chỉ chấp nhận chain Sepolia (11155111).</p>
                             <div class="space-y-4">
                                 <div>
                                     <label class="block text-sm text-soft mb-2">RPC Endpoint URL</label>

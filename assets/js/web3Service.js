@@ -6,7 +6,34 @@ export class Web3Service {
         this.signer = null;
         this.contract = null;
         this.currentAccount = null;
+        this._readCache = null;
     }
+
+    // Contract CHỈ ĐỌC gắn JsonRpcProvider — ưu tiên RPC tùy chỉnh trong tab
+    // Cấu hình RPC (chỉ chấp nhận Sepolia; sai chain thì về CONFIG.RPC_URL).
+    // Mọi call view/event-scan đi qua đây; tx + chữ ký vẫn bắt buộc qua ví.
+    _readContract() {
+        if (this._readCache) return this._readCache;
+        let url = CONFIG.RPC_URL;
+        try {
+            const custom = localStorage.getItem('custom_rpc_url');
+            const rawCid = localStorage.getItem('custom_chain_id');
+            const cid = rawCid ? parseInt(rawCid, 10) : 11155111;
+            if (custom && /^https?:\/\//.test(custom) && cid === 11155111) url = custom;
+        } catch {}
+        const rp = new ethers.JsonRpcProvider(url, 11155111, { staticNetwork: true });
+        this._readCache = {
+            provider: rp,
+            contract: new ethers.Contract(CONFIG.CONTRACT_ADDRESS, CONFIG.CONTRACT_ABI, rp)
+        };
+        return this._readCache;
+    }
+
+    // Accessor public cho main.js — mọi truy vấn chỉ-đọc nên đi qua đây
+    // (tôn trọng RPC tùy chỉnh), KHÔNG dùng this.contract (đó là contract
+    // gắn signer của ví, dành riêng cho giao dịch ghi).
+    get readContract() { return this._readContract().contract; }
+    get readProvider() { return this._readContract().provider; }
 
     async hashFile(file) {
         const arrayBuffer = await file.arrayBuffer();
@@ -147,7 +174,8 @@ export class Web3Service {
     }
 
     async _scanEventsInChunks(filter, cacheKeyName, onProgress) {
-        const latestBlock = await this.provider.getBlockNumber();
+        const read = this._readContract();
+        const latestBlock = await read.provider.getBlockNumber();
         // Chunk lớn mặc định (45k < giới hạn 50k của RPC phổ biến) — cold scan
         // origin mới chỉ còn ~11 request thay vì ~50. RPC nào từ chối range
         // lớn (MetaMask/Infura cap thấp hơn) tự động tụt về 9.000 bên dưới.
@@ -177,7 +205,7 @@ export class Web3Service {
                 let chunk = null;
                 for (let attempt = 0; attempt < 3 && !chunk; attempt++) {
                     try {
-                        chunk = await this.contract.queryFilter(filter, from, to);
+                        chunk = await read.contract.queryFilter(filter, from, to);
                     } catch (error) {
                         const msg = String(error?.info?.error?.message || error?.message || error);
                         if (/range|limit|exceed|large|block range/i.test(msg) && CHUNK_SIZE > MIN_CHUNK) {
@@ -220,9 +248,10 @@ export class Web3Service {
     async getUserRole(address) {
         if (!this.contract) return null;
         try {
-            const adminAddress = await this.contract.owner();
+            const rc = this._readContract().contract;
+            const adminAddress = await rc.owner();
             if (address.toLowerCase() === adminAddress.toLowerCase()) return 99;
-            return await this.contract.userRoles(address);
+            return await rc.userRoles(address);
         } catch (e) {
             console.warn('getUserRole lỗi (RPC/contract):', e.message || e);
             return null;
@@ -287,7 +316,7 @@ export class Web3Service {
     // Tra docId bản mới kế thừa doc này ("" = chưa có / không phải bản cũ)
     async getSuccessor(docId) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
-        return await this.contract.getSuccessor(docId);
+        return await this._readContract().contract.getSuccessor(docId);
     }
 
     // Kiểm tra trước previousDocIds cho batch addDocumentsV2 — contract
@@ -331,7 +360,7 @@ export class Web3Service {
                     if (callerRole == null) {
                         throw new Error('không đọc được role của ví caller');
                     }
-                    const upRole = Number(await self.contract.userRoles(doc.uploader));
+                    const upRole = Number(await self._readContract().contract.userRoles(doc.uploader));
                     const callerIsUploader = String(doc.uploader).toLowerCase() === myAddr;
                     const allowed = upRole >= 3
                         ? Number(callerRole) >= 3
@@ -411,7 +440,7 @@ export class Web3Service {
 
     async getDocumentFromChain(docId) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
-        return await this.contract.getDocument(docId);
+        return await this._readContract().contract.getDocument(docId);
     }
 
     // Phí gas thật của 1 giao dịch (ETH) — cache vĩnh viễn vì fee không đổi
@@ -437,12 +466,12 @@ export class Web3Service {
 
     async queryHistory(onProgress) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
-        return await this.getEventsInChunks(this.contract.filters.DocumentAddedV2(), 'added_events', onProgress); 
+        return await this.getEventsInChunks(this._readContract().contract.filters.DocumentAddedV2(), 'added_events', onProgress);
     }
 
     async queryRevokedHistory(onProgress) {
         if (!this.contract) throw new Error("Vui lòng kết nối ví trước!");
-        return await this.getEventsInChunks(this.contract.filters.DocumentRevoked(), 'revoked_events', onProgress); 
+        return await this.getEventsInChunks(this._readContract().contract.filters.DocumentRevoked(), 'revoked_events', onProgress);
     }
 
     async revokeDocument(docId, reason, onBroadcast, onMining) {
@@ -452,20 +481,22 @@ export class Web3Service {
 
     async getLiveMetrics() {
         if (!this.provider) return { docCount: 0, issuerCount: 1, latency: 0 };
+        const read = this._readContract();
         const startTime = performance.now();
-        await this.provider.getBlockNumber();
+        await read.provider.getBlockNumber();
         const latency = Math.round(performance.now() - startTime);
 
-        let activeDocCount = 0; 
+        let activeDocCount = 0;
         let issuerCount = 1;
         if (this.contract) {
             try {
-                const docEvents = await this.getEventsInChunks(this.contract.filters.DocumentAddedV2(), 'added_events');
+                const rc = read.contract;
+                const docEvents = await this.getEventsInChunks(rc.filters.DocumentAddedV2(), 'added_events');
                 for (let ev of docEvents) {
-                    const docData = await this.contract.getDocument(ev.args[0]);
+                    const docData = await rc.getDocument(ev.args[0]);
                     if (!docData[4]) activeDocCount++;
                 }
-                const roleEvents = await this.getEventsInChunks(this.contract.filters.RoleAssigned(), 'role_events');
+                const roleEvents = await this.getEventsInChunks(rc.filters.RoleAssigned(), 'role_events');
                 // Đếm ví đang được ủy quyền upload (rank ≥ 1) theo event MỚI NHẤT
                 // mỗi ví — ví bị tước (event cuối = 0) không đếm, không đếm trùng
                 const latestRole = {};

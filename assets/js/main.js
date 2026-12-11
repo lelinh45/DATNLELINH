@@ -946,6 +946,27 @@ document.addEventListener('DOMContentLoaded', () => {
         applyAutoSync();
     }
     document.getElementById('btn-login-wallet')?.addEventListener('click', connectWallet);
+    // Đăng xuất: xóa JWT phiên + thu hồi quyền ví trên MetaMask (nếu hỗ trợ) rồi reload
+    document.getElementById('btn-logout')?.addEventListener('click', async () => {
+        const r = await Swal.fire({
+            title: 'Đăng xuất?',
+            text: 'Phiên đăng nhập trên thiết bị này sẽ kết thúc. Bạn cần kết nối ví lại để vào hệ thống.',
+            icon: 'question', showCancelButton: true,
+            confirmButtonText: 'Đăng xuất', cancelButtonText: 'Hủy',
+            confirmButtonColor: 'var(--err)', background: 'var(--panel)', color: 'var(--ink)'
+        });
+        if (!r.isConfirmed) return;
+        try { ApiService.logout(); } catch (e) {}
+        // EIP-2255: ngắt quyền site trên MetaMask nếu ví hỗ trợ — không bắt buộc
+        try {
+            const eth = window.ethereum;
+            const accounts = eth && eth.selectedAddress ? [eth.selectedAddress] : [];
+            if (accounts.length && typeof eth.request === 'function') {
+                await eth.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }).catch(() => {});
+            }
+        } catch (e) {}
+        window.location.reload();
+    });
     // Tra quyền trực tiếp khi admin nhập ví vào form cấp quyền:
     // hiện quyền hiện tại + tên + quyền mong muốn ngay dưới ô nhập
     const roleAddrInput = document.getElementById('newRoleAddress');
@@ -1439,6 +1460,8 @@ async function connectWallet() {
 
         const btnConnect = document.getElementById('btn-connect');
         if (btnConnect) btnConnect.style.display = 'none';
+        const btnLogout = document.getElementById('btn-logout');
+        if (btnLogout) btnLogout.classList.remove('hidden');
 
         const sidebarWallet = document.getElementById('sidebar-wallet');
         if (sidebarWallet) {
@@ -1528,7 +1551,7 @@ async function handleUpload() {
     UI.updateProgress(10, "Đang quét Pre-check trên Sổ cái...", "SCANNING");
     
     window.uploadQueue = { newFiles: [], revokedFiles: [], activeFiles: [], approvedFiles: [] };
-    const contract = web3.contract;
+    const contract = web3.readContract;
 
     try {
         if (!contract) throw new Error("Chưa kết nối ví");
@@ -1758,7 +1781,7 @@ async function promptPasswordAndUpload() {
             const docId = onChain[norm(f.hash)];
             if (!docId || f.knownDup) continue;
             let d = null;
-            try { d = await web3.contract.getDocument(docId); } catch {}
+            try { d = await web3.readContract.getDocument(docId); } catch {}
             if (d && d[4]) continue;
             dupEntries.push({ f, d, docId });
         }
@@ -2767,11 +2790,11 @@ window.revokeDoc = async (docId) => {
 
     // Tài liệu của ví ADMIN chỉ ADMIN được thu hồi — chặn ngay tại UI,
     // khỏi mở MetaMask rồi mới bị contract từ chối (tốn gas lãng)
-    if (uploaderWallet && web3.contract && web3.currentAccount) {
+    if (uploaderWallet && web3.readContract && web3.currentAccount) {
         try {
             const [upRole, myRole] = await Promise.all([
-                web3.contract.userRoles(uploaderWallet),
-                web3.contract.userRoles(web3.currentAccount)
+                web3.readContract.userRoles(uploaderWallet),
+                web3.readContract.userRoles(web3.currentAccount)
             ]);
             if (Number(upRole) === 3 && Number(myRole) < 3) {
                 return Swal.fire({ title: 'Không đủ quyền', text: 'Tài liệu do ví Admin tải lên — chỉ Admin mới được thu hồi.', icon: 'error', background: 'var(--panel)', color: 'var(--ink)' });
@@ -3293,7 +3316,7 @@ async function loadRevokedHistory(onScan) {
                 } catch (e) {}
                 // Thời điểm thu hồi = timestamp block chứa event DocumentRevoked
                 try {
-                    const blk = await web3.provider.getBlock(ev.blockNumber);
+                    const blk = await web3.readProvider.getBlock(ev.blockNumber);
                     if (blk && blk.timestamp) revokeTime = window.formatTimeForce(blk.timestamp * 1000);
                 } catch (e) {}
                 
@@ -3518,7 +3541,7 @@ function saveRpcConfig() {
     }
     localStorage.setItem('custom_rpc_url', url);
     localStorage.setItem('custom_chain_id', chainId);
-    Swal.fire({ title: 'Đã lưu cấu hình', text: 'Áp dụng ngay cho tra cứu công khai; tải lại trang (F5) để chắc chắn.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
+    Swal.fire({ title: 'Đã lưu cấu hình', text: 'Áp dụng cho truy vấn chỉ-đọc; tải lại trang (F5) để chắc chắn.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
 }
 
 let autoSyncTimer = null;
@@ -3611,8 +3634,8 @@ window.loadWalletRoles = async function() {
     // Owner lấy từ chính contract (nguồn sự thật) — không hardcode địa chỉ;
     // fallback địa chỉ deploy hiện tại chỉ khi contract chưa kết nối được.
     let adminAddress = "0x8b10e25a2c6f91a5969b8db38b88b9e1002e1911";
-    if (web3.contract) {
-        try { adminAddress = await web3.contract.owner(); } catch (e) {}
+    if (web3.readContract) {
+        try { adminAddress = await web3.readContract.owner(); } catch (e) {}
     }
     adminAddress = adminAddress.toLowerCase(); // owner() trả checksum → phải hạ chữ trước khi so sánh
     window.__chainOwner = adminAddress; // cache để getWalletName dùng
@@ -3647,7 +3670,7 @@ window.loadWalletRoles = async function() {
     // 2. KHÔI PHỤC TỪ BLOCKCHAIN & ĐẨY VÀO MONGODB
     try {
         if (web3.contract) {
-            const roleEvents = await web3.getEventsInChunks(web3.contract.filters.RoleAssigned(), 'role_events');
+            const roleEvents = await web3.getEventsInChunks(web3.readContract.filters.RoleAssigned(), 'role_events');
             for (let ev of roleEvents) {
                 const assignedAddr = ev.args[1]; 
                 
