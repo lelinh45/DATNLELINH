@@ -963,7 +963,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 walletRevoked = true;
             }
         } catch (e) { /* ví không hỗ trợ revoke — bình thường */ }
-        try { ApiService.logout(); } catch (e) {}
+        try { await ApiService.logout(); } catch (e) {}
         if (walletRevoked) {
             await Swal.fire({ title: 'Đã đăng xuất', text: 'Phiên web đã kết thúc và quyền truy cập ví đã được ngắt.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)', timer: 2000, showConfirmButton: false });
         } else {
