@@ -954,15 +954,25 @@ document.addEventListener('DOMContentLoaded', () => {
             confirmButtonColor: 'var(--err)', background: 'var(--panel)', color: 'var(--ink)'
         });
         if (!r.isConfirmed) return;
-        try { ApiService.logout(); } catch (e) {}
-        // EIP-2255: ngắt quyền site trên MetaMask nếu ví hỗ trợ — không bắt buộc
+        // EIP-2255: một số ví hỗ trợ ngắt quyền site — thử trước, báo thật kết quả
+        let walletRevoked = false;
         try {
             const eth = window.ethereum;
-            const accounts = eth && eth.selectedAddress ? [eth.selectedAddress] : [];
-            if (accounts.length && typeof eth.request === 'function') {
-                await eth.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }).catch(() => {});
+            if (eth && typeof eth.request === 'function') {
+                await eth.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] });
+                walletRevoked = true;
             }
-        } catch (e) {}
+        } catch (e) { /* ví không hỗ trợ revoke — bình thường */ }
+        try { ApiService.logout(); } catch (e) {}
+        if (walletRevoked) {
+            await Swal.fire({ title: 'Đã đăng xuất', text: 'Phiên web đã kết thúc và quyền truy cập ví đã được ngắt.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)', timer: 2000, showConfirmButton: false });
+        } else {
+            await Swal.fire({
+                title: 'Đã đăng xuất khỏi web',
+                html: 'Phiên đăng nhập đã kết thúc — vào lại phải ký MetaMask lại.<br><span class="text-xs text-muted">MetaMask vẫn giữ kết nối site (ví không hỗ trợ ngắt tự động). Muốn ngắt hẳn: MetaMask → ⋯ → Connected sites → xóa trang này.</span>',
+                icon: 'info', background: 'var(--panel)', color: 'var(--ink)'
+            });
+        }
         window.location.reload();
     });
     // Tra quyền trực tiếp khi admin nhập ví vào form cấp quyền:
