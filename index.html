@@ -197,10 +197,6 @@ tailwind.config = { theme: { extend: {
                     <h2 id="page-title" class="text-lg font-bold text-ink truncate">Mã Hóa & Lưu Trữ Phi Tập Trung</h2>
                 </div>
                 <div id="wallet-section" class="flex items-center gap-2 sm:gap-3">
-                    <!-- THEME TOGGLE -->
-                    <button id="btn-theme-toggle" type="button" class="btn-ghost btn-sm" title="Giao diện sáng / tối">
-                        <i class="fa-solid fa-sun"></i>
-                    </button>
                     <!-- CHUÔNG THÔNG BÁO / CẢNH BÁO -->
                     <div class="relative">
                         <button id="btn-notifications" class="relative bg-sunken hover:bg-hover text-soft border border-line-strong w-9 h-9 rounded-full flex items-center justify-center transition" title="Thông báo & Phiên đăng nhập">
@@ -672,11 +668,20 @@ tailwind.config = { theme: { extend: {
                             <div class="space-y-4">
                                 <div class="flex items-center justify-between bg-sunken p-4 rounded-lg border border-line">
                                     <div>
+                                        <h6 class="text-soft font-bold text-sm">Giao diện sáng / tối</h6>
+                                        <p class="text-xs text-faint mt-1">Chuyển đổi chế độ hiển sáng hoặc tối — lưu trên trình duyệt này.</p>
+                                    </div>
+                                    <button id="btn-theme-toggle" type="button" class="btn-ghost btn-sm shrink-0" title="Giao diện sáng / tối">
+                                        <i class="fa-solid fa-sun"></i>
+                                    </button>
+                                </div>
+                                <div class="flex items-center justify-between bg-sunken p-4 rounded-lg border border-line">
+                                    <div>
                                         <h6 class="text-soft font-bold text-sm">Chế độ tự động đồng bộ (Auto-Sync)</h6>
-                                        <p class="text-xs text-faint mt-1">Tự động làm mới Sổ cái giao dịch sau mỗi 10 giây.</p>
+                                        <p class="text-xs text-faint mt-1">Tự động làm mới Sổ cái giao dịch &amp; danh sách thu hồi sau mỗi 10 giây.</p>
                                     </div>
                                     <label class="relative inline-flex items-center cursor-pointer">
-                                        <input type="checkbox" checked class="sr-only peer">
+                                        <input type="checkbox" id="chk-auto-sync" checked class="sr-only peer">
                                         <div class="w-11 h-6 bg-hover peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-line-strong after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent"></div>
                                     </label>
                                 </div>

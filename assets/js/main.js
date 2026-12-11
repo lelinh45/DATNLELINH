@@ -934,6 +934,17 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-audit')?.addEventListener('click', runAuditReconcile);
     document.getElementById('btn-save-rpc')?.addEventListener('click', saveRpcConfig);
     document.getElementById('btn-save-settings')?.addEventListener('click', saveSystemSettings);
+
+    // Auto-Sync Sổ cái: tick 10s, chỉ khi ví đã kết nối + tab đang hiển thị
+    const chkAutoSync = document.getElementById('chk-auto-sync');
+    if (chkAutoSync) {
+        chkAutoSync.checked = localStorage.getItem('bdi_auto_sync') !== '0';
+        chkAutoSync.addEventListener('change', () => {
+            localStorage.setItem('bdi_auto_sync', chkAutoSync.checked ? '1' : '0');
+            applyAutoSync();
+        });
+        applyAutoSync();
+    }
     document.getElementById('btn-login-wallet')?.addEventListener('click', connectWallet);
     // Tra quyền trực tiếp khi admin nhập ví vào form cấp quyền:
     // hiện quyền hiện tại + tên + quyền mong muốn ngay dưới ô nhập
@@ -3505,7 +3516,24 @@ function saveRpcConfig() {
     Swal.fire({ title: 'Đã lưu cấu hình', text: 'Vui lòng F5 (tải lại trang) để áp dụng.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
 }
 
+let autoSyncTimer = null;
+function applyAutoSync() {
+    if (autoSyncTimer) { clearInterval(autoSyncTimer); autoSyncTimer = null; }
+    if (localStorage.getItem('bdi_auto_sync') === '0') return;
+    autoSyncTimer = setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        if (!web3 || !web3.currentAccount) return;
+        if (typeof loadTransactionHistory === 'function') loadTransactionHistory();
+        if (typeof loadRevokedHistory === 'function') loadRevokedHistory();
+    }, 10000);
+}
+
 function saveSystemSettings() {
+    const chk = document.getElementById('chk-auto-sync');
+    if (chk) {
+        localStorage.setItem('bdi_auto_sync', chk.checked ? '1' : '0');
+        applyAutoSync();
+    }
     Swal.fire({ title: 'Đã lưu cài đặt', text: 'Các thiết lập đã được kích hoạt thành công.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
 }
 
