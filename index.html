@@ -171,13 +171,17 @@ tailwind.config = { theme: { extend: {
               <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-accent to-violet flex items-center justify-center text-white font-bold shadow-sm">
                 HL
               </div>
-              <div class="flex flex-col overflow-hidden">
+              <div class="flex flex-col overflow-hidden flex-1">
                 <span class="text-sm font-bold text-ink truncate">Admin LLinh</span>
                 <span class="text-xs text-accent font-mono flex items-center gap-1 mt-0.5">
                   <span class="w-2 h-2 rounded-full bg-ok"></span>
                   <span id="sidebar-wallet">0x...</span>
                 </span>
               </div>
+              <!-- NÚT ĐĂNG XUẤT (chỉ hiện sau khi đăng nhập) -->
+              <button id="btn-logout" class="hidden btn-ghost btn-sm shrink-0 text-err" title="Đăng xuất khỏi hệ thống">
+                <i class="fa-solid fa-right-from-bracket"></i>
+              </button>
             </div>
           </div>
         </aside>
@@ -234,10 +238,6 @@ tailwind.config = { theme: { extend: {
                     <!-- NÚT KẾT NỐI VÍ (Sẽ tự động ẩn đi sau khi đăng nhập) -->
                     <button id="btn-connect" class="bg-accent hover:brightness-110 text-white px-5 py-1.5 rounded-full text-sm font-bold transition">
                         <i class="fa-brands fa-ethereum me-2"></i> Kết nối Ví
-                    </button>
-                    <!-- NÚT ĐĂNG XUẤT (chỉ hiện sau khi đăng nhập) -->
-                    <button id="btn-logout" class="hidden bg-sunken hover:bg-hover text-err border border-err px-4 py-1.5 rounded-full text-sm font-bold transition" title="Đăng xuất khỏi hệ thống">
-                        <i class="fa-solid fa-right-from-bracket me-1"></i> Đăng xuất
                     </button>
                     
                     <!-- Đã xóa bỏ hoàn toàn dòng code hiển thị địa chỉ ví ở góc phải -->
