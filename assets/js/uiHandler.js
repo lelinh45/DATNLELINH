@@ -191,10 +191,18 @@ export const UI = {
         document.getElementById('cert-ipfs-cid').innerText = data.ipfsCID || 'N/A';
         document.getElementById('cert-signer-wallet').innerText = data.signerWallet;
         document.getElementById('cert-timestamp').innerText = data.timestamp || new Date().toLocaleString('vi-VN');
-        
+
         const qrEl = document.getElementById('cert-qr-img');
         // Chỉ gán src nếu là data:image — chặn javascript:/URL lạ
         if (qrEl && data.qrCode && /^data:image\//.test(String(data.qrCode))) qrEl.src = data.qrCode;
+
+        // Mẫu Tối Giản: chỉ con dấu on-chain + QR, ẩn bảng thông số chi tiết
+        let minimal = false;
+        try { minimal = localStorage.getItem('bdi_cert_template') === 'minimal'; } catch (e) {}
+        const infoBlock = document.getElementById('cert-info-block');
+        if (infoBlock) infoBlock.style.display = minimal ? 'none' : 'block';
+        const certEl = document.getElementById('certificate-content');
+        if (certEl) certEl.style.width = minimal ? '480px' : '750px';
 
         container.style.display = 'block';
 
@@ -203,7 +211,7 @@ export const UI = {
             filename:     `Chung-Nhan-${data.docId}.pdf`,
             image:        { type: 'jpeg', quality: 0.98 },
             html2canvas:  { scale: 2 },
-            jsPDF:        { unit: 'mm', format: 'a4', orientation: 'landscape' }
+            jsPDF:        { unit: 'mm', format: 'a4', orientation: minimal ? 'portrait' : 'landscape' }
         };
 
         html2pdf().set(opt).from(element).save().then(() => {

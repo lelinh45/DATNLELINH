@@ -3538,6 +3538,7 @@ function saveSystemSettings() {
 }
 
 window.selectTemplate = (type) => {
+    try { localStorage.setItem('bdi_cert_template', type === 'minimal' ? 'minimal' : 'standard'); } catch (e) {}
     const tplStandard = document.getElementById('tpl-standard'); const tplMinimal = document.getElementById('tpl-minimal');
     const iconStandard = document.getElementById('icon-standard'); const iconMinimal = document.getElementById('icon-minimal');
     if (type === 'standard') {
@@ -3552,6 +3553,11 @@ window.selectTemplate = (type) => {
         if (iconStandard) iconStandard.classList.add('hidden');
     }
 };
+// Khôi phục lựa chọn mẫu chứng nhận đã lưu
+try {
+    const savedTpl = localStorage.getItem('bdi_cert_template');
+    if (savedTpl === 'minimal' || savedTpl === 'standard') window.selectTemplate(savedTpl);
+} catch (e) {}
 
 window.selectWalletRow = function(address, roleLevel) {
     if (window.selectedWalletForEdit === address) {
