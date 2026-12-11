@@ -653,11 +653,15 @@ tailwind.config = { theme: { extend: {
                                 <div class="flex items-center justify-between bg-sunken p-4 rounded-lg border border-line">
                                     <div>
                                         <h6 class="text-soft font-bold text-sm">Giao diện sáng / tối</h6>
-                                        <p class="text-xs text-faint mt-1">Chuyển đổi chế độ hiển sáng hoặc tối — lưu trên trình duyệt này.</p>
+                                        <p class="text-xs text-faint mt-1">Gạt sang trái là sáng, sang phải là tối — lưu trên trình duyệt này.</p>
                                     </div>
-                                    <button id="btn-theme-toggle" type="button" class="btn-ghost btn-sm shrink-0" title="Giao diện sáng / tối">
-                                        <i class="fa-solid fa-sun"></i>
-                                    </button>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <span id="theme-mode-label" class="text-xs font-bold text-muted w-8 text-right">Sáng</span>
+                                        <label class="relative inline-flex items-center cursor-pointer">
+                                            <input type="checkbox" id="chk-theme" class="sr-only peer">
+                                            <div class="w-11 h-6 bg-hover peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-line-strong after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent"></div>
+                                        </label>
+                                    </div>
                                 </div>
                                 <div class="flex items-center justify-between bg-sunken p-4 rounded-lg border border-line">
                                     <div>
@@ -672,14 +676,22 @@ tailwind.config = { theme: { extend: {
                                 <div class="bg-sunken p-4 rounded-lg border border-line">
                                     <h6 class="text-soft font-bold text-sm">Thông tin liên hệ chủ ví</h6>
                                     <p class="text-xs text-faint mt-1 mb-3">Email dùng nhận mã OTP duyệt thiết bị mới khi đăng nhập trên máy lạ; SĐT dùng liên hệ khi có cảnh báo bảo mật.</p>
-                                    <div class="space-y-2">
-                                        <input id="input-wallet-alias" type="text" maxlength="50" placeholder="Tên của bạn — vd: Nguyễn Văn A, Kế toán (để Admin nhận diện khi duyệt quyền)" class="w-full bg-panel border border-line-strong rounded-lg px-3 py-2 text-sm text-soft outline-none focus:border-accent disabled:opacity-60">
-                                        <input id="input-wallet-email" type="email" placeholder="Email — vd: email@example.com" class="w-full bg-panel border border-line-strong rounded-lg px-3 py-2 text-sm text-soft outline-none focus:border-accent disabled:opacity-60">
-                                        <input id="input-wallet-phone" type="tel" placeholder="Số điện thoại — vd: 0912 345 678" class="w-full bg-panel border border-line-strong rounded-lg px-3 py-2 text-sm text-soft outline-none focus:border-accent disabled:opacity-60">
+                                    <!-- Trạng thái thu gọn: tóm tắt + nút Thay đổi -->
+                                    <div id="contact-summary" class="hidden items-center justify-between gap-3">
+                                        <div id="contact-summary-text" class="text-xs text-soft min-w-0"></div>
+                                        <button id="btn-edit-contact" class="bg-muted hover:bg-faint text-ink text-xs font-bold px-4 py-2 rounded-lg transition shrink-0">Thay đổi</button>
                                     </div>
-                                    <div class="flex items-center gap-3 mt-3">
-                                        <button id="btn-save-email" class="bg-ok hover:brightness-110 disabled:bg-hover disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded-lg transition shrink-0">Lưu</button>
-                                        <span id="contact-saved-hint" class="text-[11px] text-ok hidden"><i class="fa-solid fa-circle-check me-1"></i>Đã lưu — bấm "Thay đổi" để chỉnh sửa</span>
+                                    <!-- Trạng thái mở rộng: form nhập -->
+                                    <div id="contact-fields">
+                                        <div class="space-y-2">
+                                            <input id="input-wallet-alias" type="text" maxlength="50" placeholder="Tên của bạn — vd: Nguyễn Văn A, Kế toán (để Admin nhận diện khi duyệt quyền)" class="w-full bg-panel border border-line-strong rounded-lg px-3 py-2 text-sm text-soft outline-none focus:border-accent disabled:opacity-60">
+                                            <input id="input-wallet-email" type="email" placeholder="Email — vd: email@example.com" class="w-full bg-panel border border-line-strong rounded-lg px-3 py-2 text-sm text-soft outline-none focus:border-accent disabled:opacity-60">
+                                            <input id="input-wallet-phone" type="tel" placeholder="Số điện thoại — vd: 0912 345 678" class="w-full bg-panel border border-line-strong rounded-lg px-3 py-2 text-sm text-soft outline-none focus:border-accent disabled:opacity-60">
+                                        </div>
+                                        <div class="flex items-center gap-3 mt-3">
+                                            <button id="btn-save-email" class="bg-ok hover:brightness-110 disabled:bg-hover disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded-lg transition shrink-0">Lưu</button>
+                                            <span id="contact-saved-hint" class="text-[11px] text-ok hidden"><i class="fa-solid fa-circle-check me-1"></i>Đã lưu — bấm "Thay đổi" để chỉnh sửa</span>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="bg-sunken p-4 rounded-lg border border-line">
@@ -1020,21 +1032,24 @@ tailwind.config = { theme: { extend: {
         document.dispatchEvent(new CustomEvent('bdi:tab', { detail: { tabId } }));
     }
 
-    // Theme toggle — đồng bộ với verify/partner qua localStorage('bdi_theme')
+    // Theme toggle — switch ngang trong Cài đặt: trái = sáng, phải = tối.
+    // Đồng bộ với verify/partner qua localStorage('bdi_theme')
     (function () {
-        const btn = document.getElementById('btn-theme-toggle');
-        if (!btn) return;
-        const applyIcon = () => {
+        const chk = document.getElementById('chk-theme');
+        if (!chk) return;
+        const label = document.getElementById('theme-mode-label');
+        const apply = () => {
             const dark = document.documentElement.dataset.theme === 'dark';
-            btn.innerHTML = `<i class="fa-solid ${dark ? 'fa-sun' : 'fa-moon'}"></i>`;
+            chk.checked = dark;
+            if (label) label.innerText = dark ? 'Tối' : 'Sáng';
         };
-        btn.addEventListener('click', () => {
-            const cur = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-            document.documentElement.dataset.theme = cur;
-            try { localStorage.setItem('bdi_theme', cur); } catch (e) {}
-            applyIcon();
+        chk.addEventListener('change', () => {
+            const dark = chk.checked;
+            document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+            try { localStorage.setItem('bdi_theme', dark ? 'dark' : 'light'); } catch (e) {}
+            if (label) label.innerText = dark ? 'Tối' : 'Sáng';
         });
-        applyIcon();
+        apply();
     })();
 
     // Thanh Cấp quyền (Admin) — bấm để mở, tự cuộn lại sau 3s không thao tác

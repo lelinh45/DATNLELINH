@@ -823,21 +823,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const phoneInput = document.getElementById('input-wallet-phone');
     const aliasInput = document.getElementById('input-wallet-alias');
     const setContactSavedUI = (saved) => {
-        if (!contactBtn) return;
-        contactBtn.textContent = saved ? 'Thay đổi' : 'Lưu';
-        contactBtn.classList.toggle('bg-ok', !saved);
-        contactBtn.classList.toggle('hover:brightness-110', !saved);
-        contactBtn.classList.toggle('bg-muted', saved);
-        contactBtn.classList.toggle('text-ink', saved);
-        contactBtn.classList.toggle('text-white', !saved);
-        contactBtn.classList.toggle('hover:bg-faint', saved);
+        setContactCollapsed(saved);
+        renderContactSummary();
         if (aliasInput) aliasInput.disabled = saved;
         if (emailInput) emailInput.disabled = saved;
         if (phoneInput) phoneInput.disabled = saved;
-        document.getElementById('contact-saved-hint')?.classList.toggle('hidden', !saved);
+        document.getElementById('contact-saved-hint')?.classList.add('hidden');
     };
     contactBtn?.addEventListener('click', async () => {
-        if (contactBtn.textContent === 'Thay đổi') { setContactSavedUI(false); aliasInput?.focus(); return; }
         const alias = (aliasInput?.value || '').trim();
         const email = (emailInput?.value || '').trim();
         const phone = (phoneInput?.value || '').trim();
@@ -870,6 +863,11 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) {
             Swal.fire({ title: 'Thất bại', text: getShortError(e), icon: 'error', background: 'var(--panel)', color: 'var(--ink)' });
         }
+    });
+    // Mở rộng form liên hệ từ trạng thái thu gọn
+    document.getElementById('btn-edit-contact')?.addEventListener('click', () => {
+        setContactSavedUI(false);
+        aliasInput?.focus();
     });
     // Phòng chờ: ví chờ duyệt khai thông tin nhận diện + copy địa chỉ ví
     document.getElementById('btn-gate-copy')?.addEventListener('click', () => {
@@ -1505,19 +1503,13 @@ async function connectWallet() {
             if (emailIn && me?.email) emailIn.value = me.email;
             if (phoneIn && me?.phone) phoneIn.value = me.phone;
             if (aliasIn && me?.alias) aliasIn.value = me.alias;
-            if (savedBtn) {
-                savedBtn.textContent = hasContact ? 'Thay đổi' : 'Lưu';
-                savedBtn.classList.toggle('bg-ok', !hasContact);
-                savedBtn.classList.toggle('hover:brightness-110', !hasContact);
-                savedBtn.classList.toggle('bg-muted', !!hasContact);
-                savedBtn.classList.toggle('text-ink', !!hasContact);
-                savedBtn.classList.toggle('text-white', !hasContact);
-                savedBtn.classList.toggle('hover:bg-faint', !!hasContact);
-                if (aliasIn) aliasIn.disabled = !!hasContact;
-                if (emailIn) emailIn.disabled = !!hasContact;
-                if (phoneIn) phoneIn.disabled = !!hasContact;
-                document.getElementById('contact-saved-hint')?.classList.toggle('hidden', !hasContact);
-            }
+            if (savedBtn) savedBtn.textContent = 'Lưu';
+            setContactCollapsed(!!hasContact);
+            renderContactSummary();
+            if (aliasIn) aliasIn.disabled = !!hasContact;
+            if (emailIn) emailIn.disabled = !!hasContact;
+            if (phoneIn) phoneIn.disabled = !!hasContact;
+            document.getElementById('contact-saved-hint')?.classList.add('hidden');
         } catch (e) {}
     } catch (error) {
         Swal.fire({ title: 'Lỗi Kết Nối', text: getShortError(error, 'Mất kết nối tới ví MetaMask.'), icon: 'error', background: 'var(--panel)', color: 'var(--ink)' });
@@ -3542,6 +3534,21 @@ function saveRpcConfig() {
     localStorage.setItem('custom_rpc_url', url);
     localStorage.setItem('custom_chain_id', chainId);
     Swal.fire({ title: 'Đã lưu cấu hình', text: 'Áp dụng cho truy vấn chỉ-đọc; tải lại trang (F5) để chắc chắn.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
+}
+
+// ---- Liên hệ chủ ví: thu gọn (tóm tắt) ↔ mở rộng (form nhập) ----
+function setContactCollapsed(collapsed) {
+    document.getElementById('contact-fields')?.classList.toggle('hidden', collapsed);
+    const s = document.getElementById('contact-summary');
+    if (s) { s.classList.toggle('hidden', !collapsed); s.classList.toggle('flex', collapsed); }
+}
+function renderContactSummary() {
+    const el = document.getElementById('contact-summary-text');
+    if (!el) return;
+    const alias = document.getElementById('input-wallet-alias')?.value.trim();
+    const email = document.getElementById('input-wallet-email')?.value.trim();
+    const phone = document.getElementById('input-wallet-phone')?.value.trim();
+    el.innerText = [alias || 'Chưa đặt tên', email, phone].filter(Boolean).join('  ·  ');
 }
 
 let autoSyncTimer = null;
