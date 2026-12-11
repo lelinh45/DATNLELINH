@@ -406,23 +406,6 @@ export function createAuth({ walletModel, jwtSecret, roleProvider, challengeTtlM
         }
     });
 
-    // ---- Đăng xuất: thu hồi phiên thiết bị hiện tại phía server ----
-    // JWT gắn deviceId → requireAuth từ chối ngay request kế tiếp, kể cả khi
-    // token client còn hạn. Khác với chỉ xóa token phía trình duyệt.
-    router.post('/logout', requireAuth, async (req, res) => {
-        try {
-            if (sessionModel && req.user.dev) {
-                await sessionModel.findOneAndUpdate(
-                    { address: req.user.address, deviceId: req.user.dev },
-                    { $set: { status: 'revoked', revoked: true } }
-                );
-            }
-            res.json({ success: true });
-        } catch (e) {
-            res.status(500).json({ success: false, message: 'Lỗi đăng xuất' });
-        }
-    });
-
     // Middleware: body phải kèm { stepChallenge, stepSignature } khớp nonce
     // mới nhất của ví và chữ ký verify đúng chủ ví. Challenge dùng-1-lần.
     async function requireStepUp(req, res, next) {

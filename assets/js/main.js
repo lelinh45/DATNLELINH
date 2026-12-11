@@ -944,37 +944,6 @@ document.addEventListener('DOMContentLoaded', () => {
         applyAutoSync();
     }
     document.getElementById('btn-login-wallet')?.addEventListener('click', connectWallet);
-    // Đăng xuất: xóa JWT phiên + thu hồi quyền ví trên MetaMask (nếu hỗ trợ) rồi reload
-    document.getElementById('btn-logout')?.addEventListener('click', async () => {
-        const r = await Swal.fire({
-            title: 'Đăng xuất?',
-            text: 'Phiên đăng nhập trên thiết bị này sẽ kết thúc. Bạn cần kết nối ví lại để vào hệ thống.',
-            icon: 'question', showCancelButton: true,
-            confirmButtonText: 'Đăng xuất', cancelButtonText: 'Hủy',
-            confirmButtonColor: 'var(--err)', background: 'var(--panel)', color: 'var(--ink)'
-        });
-        if (!r.isConfirmed) return;
-        // EIP-2255: một số ví hỗ trợ ngắt quyền site — thử trước, báo thật kết quả
-        let walletRevoked = false;
-        try {
-            const eth = window.ethereum;
-            if (eth && typeof eth.request === 'function') {
-                await eth.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] });
-                walletRevoked = true;
-            }
-        } catch (e) { /* ví không hỗ trợ revoke — bình thường */ }
-        try { await ApiService.logout(); } catch (e) {}
-        if (walletRevoked) {
-            await Swal.fire({ title: 'Đã đăng xuất', text: 'Phiên web đã kết thúc và quyền truy cập ví đã được ngắt.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)', timer: 2000, showConfirmButton: false });
-        } else {
-            await Swal.fire({
-                title: 'Đã đăng xuất khỏi web',
-                html: 'Phiên đăng nhập đã kết thúc — vào lại phải ký MetaMask lại.<br><span class="text-xs text-muted">MetaMask vẫn giữ kết nối site (ví không hỗ trợ ngắt tự động). Muốn ngắt hẳn: MetaMask → ⋯ → Connected sites → xóa trang này.</span>',
-                icon: 'info', background: 'var(--panel)', color: 'var(--ink)'
-            });
-        }
-        window.location.reload();
-    });
     // Tra quyền trực tiếp khi admin nhập ví vào form cấp quyền:
     // hiện quyền hiện tại + tên + quyền mong muốn ngay dưới ô nhập
     const roleAddrInput = document.getElementById('newRoleAddress');
@@ -1468,8 +1437,6 @@ async function connectWallet() {
 
         const btnConnect = document.getElementById('btn-connect');
         if (btnConnect) btnConnect.style.display = 'none';
-        const btnLogout = document.getElementById('btn-logout');
-        if (btnLogout) btnLogout.classList.remove('hidden');
 
         const sidebarWallet = document.getElementById('sidebar-wallet');
         if (sidebarWallet) {

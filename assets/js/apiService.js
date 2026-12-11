@@ -108,11 +108,7 @@ export const ApiService = {
         await this.loginWithWallet(signer, addr);
     },
 
-    // Đăng xuất thật: báo server thu hồi phiên (JWT chết ngay) rồi xóa token local
-    async logout() {
-        try {
-            await fetch(`${CONFIG.API_BASE}/auth/logout`, { method: 'POST', headers: authHeaders() });
-        } catch {}
+    logout() {
         authToken = '';
         authAddress = '';
         sessionStorage.removeItem('bdi_jwt');
