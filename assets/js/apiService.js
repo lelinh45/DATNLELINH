@@ -307,6 +307,14 @@ export const ApiService = {
             await fetch(`${CONFIG.API_BASE}/notifications/read`, { method: 'POST', headers: authHeaders() });
         } catch {}
     },
+    async sendBulkNotification(addresses, message) {
+        const res = await fetch(`${CONFIG.API_BASE}/notifications/send`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ addresses, message })
+        });
+        return await res.json().catch(() => ({ success: false, message: 'Lỗi máy chủ' }));
+    },
     async getSessions() {
         try {
             const res = await fetch(`${CONFIG.API_BASE}/sessions`, { headers: authHeaders() });

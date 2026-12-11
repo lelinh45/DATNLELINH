@@ -3,12 +3,27 @@
 // public read-only; lỗi RPC được fallback qua danh sách endpoint.
 import { CONFIG } from './config.js';
 
-const RPC_FALLBACKS = [
-    CONFIG.RPC_URL,
-    'https://ethereum-sepolia-rpc.publicnode.com',
-    'https://sepolia.drpc.org',
-    'https://rpc.sepolia.org'
-].filter((v, i, a) => v && a.indexOf(v) === i);
+// RPC tùy chỉnh từ tab Cài đặt (localStorage) được ưu tiên đứng đầu,
+// các endpoint public dự phòng xếp sau — endpoint chết vẫn fallback được.
+function customRpc() {
+    try {
+        const url = localStorage.getItem('custom_rpc_url');
+        const chainId = parseInt(localStorage.getItem('custom_chain_id') || '', 10);
+        return url ? { url, chainId: Number.isFinite(chainId) ? chainId : 11155111 } : null;
+    } catch { return null; }
+}
+
+const RPC_FALLBACKS = (() => {
+    const custom = customRpc();
+    const list = [
+        custom && custom.url,
+        CONFIG.RPC_URL,
+        'https://ethereum-sepolia-rpc.publicnode.com',
+        'https://sepolia.drpc.org',
+        'https://rpc.sepolia.org'
+    ].filter((v, i, a) => v && a.indexOf(v) === i);
+    return { list, chainId: custom ? custom.chainId : 11155111 };
+})();
 
 // ABI tối thiểu cho getDocument v2 — 11 fields theo thứ tự contract:
 // (fileHash, ipfsURI, timestamp, uploader, isRevoked, revocationReason,
@@ -23,9 +38,9 @@ let cached = null; // { provider, contract, rpcUrl }
 async function connect() {
     if (cached) return cached;
     let lastErr = null;
-    for (const url of RPC_FALLBACKS) {
+    for (const url of RPC_FALLBACKS.list) {
         try {
-            const provider = new ethers.JsonRpcProvider(url, 11155111, { staticNetwork: true });
+            const provider = new ethers.JsonRpcProvider(url, RPC_FALLBACKS.chainId, { staticNetwork: true });
             await provider.getBlockNumber(); // probe — RPC chết thì thử endpoint kế
             const contract = new ethers.Contract(CONFIG.CONTRACT_ADDRESS, ABI, provider);
             cached = { provider, contract, rpcUrl: url };
@@ -68,7 +83,7 @@ export async function verifyOnChain(docId) {
         successor: String(successor || ''),
         rpcUsed: rpcUrl,
         contractAddress: CONFIG.CONTRACT_ADDRESS,
-        chainId: 11155111
+        chainId: RPC_FALLBACKS.chainId
     };
 }
 

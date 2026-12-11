@@ -3511,9 +3511,14 @@ function loadRpcConfig() {
 }
 
 function saveRpcConfig() {
-    localStorage.setItem('custom_rpc_url', document.getElementById('rpc-url-input').value);
-    localStorage.setItem('custom_chain_id', document.getElementById('chain-id-input').value);
-    Swal.fire({ title: 'Đã lưu cấu hình', text: 'Vui lòng F5 (tải lại trang) để áp dụng.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
+    const url = (document.getElementById('rpc-url-input')?.value || '').trim();
+    const chainId = (document.getElementById('chain-id-input')?.value || '').trim();
+    if (url && !/^https?:\/\//.test(url)) {
+        return Swal.fire({ title: 'URL không hợp lệ', text: 'RPC Endpoint phải bắt đầu bằng http:// hoặc https://', icon: 'warning', background: 'var(--panel)', color: 'var(--ink)' });
+    }
+    localStorage.setItem('custom_rpc_url', url);
+    localStorage.setItem('custom_chain_id', chainId);
+    Swal.fire({ title: 'Đã lưu cấu hình', text: 'Áp dụng ngay cho tra cứu công khai; tải lại trang (F5) để chắc chắn.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
 }
 
 let autoSyncTimer = null;
@@ -4493,27 +4498,35 @@ window.sendBulkNotification = async function() {
     });
 
     if (message) {
-        // Giả lập thời gian gửi qua mạng lưới
-        UI.updateProgress(50, `Đang đẩy thông báo đến ${count} tài khoản...`, "PROCESSING");
-        
-        setTimeout(() => {
-            UI.updateProgress(100, "Đã gửi thông báo thành công!", "SUCCESS");
-            Swal.fire({
+        isProcessing = true;
+        try {
+            const addresses = [...document.querySelectorAll('#wallet-roles-table-body .row-checkbox:checked')]
+                .map(cb => cb.value).filter(Boolean);
+            UI.updateProgress(50, `Đang gửi thông báo tới ${addresses.length} ví...`, "PROCESSING");
+            const res = await ApiService.sendBulkNotification(addresses, message);
+            if (!res.success) throw new Error(res.message || 'Gửi thất bại');
+
+            UI.updateProgress(100, `Đã gửi thông báo tới ${res.sent} ví!`, "SUCCESS");
+            await Swal.fire({
                 title: 'Đã gửi!',
-                text: `Thông báo đã được đẩy tới ${esc(count)} thiết bị.`,
+                text: `Thông báo đã được lưu và sẽ hiện trong chuông thông báo của ${esc(res.sent)} ví.`,
                 icon: 'success',
                 background: 'var(--panel)', color: 'var(--ink)',
-                timer: 2000, showConfirmButton: false
+                timer: 2500, showConfirmButton: false
             });
-            
+
             // Tự động bỏ tích các ô sau khi gửi xong cho gọn gàng
             const selectAllBtn = document.getElementById('selectAll');
             if (selectAllBtn) {
                 selectAllBtn.checked = false;
                 window.toggleAllCheckboxes(selectAllBtn);
             }
-            setTimeout(() => UI.updateProgress(0, "Hệ thống đang rảnh", "STANDBY"), 2000);
-        }, 1000);
+        } catch (e) {
+            Swal.fire({ title: 'Gửi thất bại', text: getShortError(e), icon: 'error', background: 'var(--panel)', color: 'var(--ink)' });
+        } finally {
+            isProcessing = false;
+            setTimeout(() => UI.updateProgress(0, "Hệ thống đang rảnh", "STANDBY"), 3000);
+        }
     }
 };
 // =====================================================================

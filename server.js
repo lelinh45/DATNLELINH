@@ -1772,6 +1772,37 @@ app.post('/api/notifications/read', requireAuth, async (req, res) => {
     }
 });
 
+// Gửi thông báo hàng loạt tới các ví — Quản lý trở lên (tab phân quyền ví)
+app.post('/api/notifications/send', requireAuth, requireRole('QUẢN LÝ'), async (req, res) => {
+    try {
+        const { addresses, message } = req.body || {};
+        const msg = String(message || '').trim();
+        if (!Array.isArray(addresses) || !addresses.length) {
+            return res.status(400).json({ success: false, message: 'Chưa chọn ví nào' });
+        }
+        if (addresses.length > 200) {
+            return res.status(400).json({ success: false, message: 'Tối đa 200 ví mỗi lần gửi' });
+        }
+        if (!msg || msg.length > 1000) {
+            return res.status(400).json({ success: false, message: 'Nội dung thông báo bắt buộc (tối đa 1000 ký tự)' });
+        }
+        const valid = [...new Set(addresses.map(a => String(a).toLowerCase()).filter(a => /^0x[a-f0-9]{40}$/.test(a)))];
+        if (!valid.length) {
+            return res.status(400).json({ success: false, message: 'Không có địa chỉ ví hợp lệ' });
+        }
+        const docs = valid.map(address => ({
+            address, type: 'system',
+            title: 'Thông báo từ quản trị viên',
+            message: msg,
+            meta: { from: req.user.address }
+        }));
+        await Notification.insertMany(docs);
+        res.json({ success: true, sent: docs.length });
+    } catch (e) {
+        res.status(500).json({ success: false, message: 'Lỗi gửi thông báo' });
+    }
+});
+
 // Danh sách thiết bị đang giữ phiên đăng nhập của ví này (gồm cả pending chờ duyệt)
 app.get('/api/sessions', requireAuth, async (req, res) => {
     try {
