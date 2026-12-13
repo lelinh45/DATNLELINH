@@ -473,3 +473,77 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 #app-container main > header { border-bottom: 1px solid var(--line); }
 #app-container main > header .rounded-full { box-shadow: var(--btn-shadow); }
+
+/* ==========================================================================
+   PHASE 3 — Accent color themes + micro-motion
+   ========================================================================== */
+
+/* ---------- Accent color (data-accent trên <html>, persist bdi_accent) ---------- */
+
+:root[data-accent="cyan"] {
+    --accent: #32646c;
+    --accent-ink: #ffffff;
+    --accent-soft: #d9e6e6;
+    --accent-line: #86a8ac66;
+}
+:root[data-accent="violet"] {
+    --accent: #5c4e78;
+    --accent-ink: #ffffff;
+    --accent-soft: #e6dff0;
+    --accent-line: #a68fc066;
+}
+:root[data-theme="dark"][data-accent="cyan"] {
+    --accent: #63c7c9;
+    --accent-ink: #0e1a1a;
+    --accent-soft: #1f3234;
+    --accent-line: #63c7c966;
+}
+:root[data-theme="dark"][data-accent="violet"] {
+    --accent: #b79ae8;
+    --accent-ink: #17101f;
+    --accent-soft: #2e2540;
+    --accent-line: #b79ae866;
+}
+
+/* ---------- Micro-motion: dropdown, modal, card hover ---------- */
+
+@keyframes bdi-pop {
+    from { opacity: 0; transform: translateY(-4px) scale(.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+#notif-dropdown:not(.hidden),
+#pending-dropdown:not(.hidden) {
+    animation: bdi-pop .18s ease both;
+    transform-origin: top right;
+}
+
+/* Card hover nâng nhẹ — chiều sâu SoftUI */
+.card { transition: box-shadow .2s ease, transform .2s ease; }
+.card:hover { box-shadow: var(--raised-shadow-lg); transform: translateY(-1px); }
+
+/* SweetAlert dialog vào mềm hơn */
+.swal2-popup { animation: bdi-pop .22s ease both !important; }
+
+/* Tôn trọng người dùng tắt chuyển động */
+@media (prefers-reduced-motion: reduce) {
+    #app-container [id^="tab-"]:not(.hidden),
+    #notif-dropdown:not(.hidden), #pending-dropdown:not(.hidden),
+    .swal2-popup, .bdi-skel { animation: none !important; }
+    .card, .btn { transition: none !important; }
+    .card:hover { transform: none; }
+}
+
+/* ---------- Accent picker dots ---------- */
+
+.accent-dot {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid var(--line-strong); cursor: pointer;
+    box-shadow: var(--btn-shadow);
+    transition: transform .15s ease, border-color .15s ease;
+}
+.accent-dot:hover { transform: translateY(-1px); }
+.accent-dot.active {
+    border-color: var(--ink);
+    box-shadow: 0 0 0 3px var(--accent-soft), var(--btn-shadow);
+    transform: scale(1.08);
+}

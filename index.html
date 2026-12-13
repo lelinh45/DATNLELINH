@@ -9,8 +9,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script>
-    // Chống nháy theme (FOUC): áp data-theme đã lưu trước khi paint
-    (function(){try{var t=localStorage.getItem('bdi_theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}})();
+    // Chống nháy theme (FOUC): áp data-theme + data-accent đã lưu trước khi paint
+    (function(){try{var t=localStorage.getItem('bdi_theme');if(t)document.documentElement.dataset.theme=t;var a=localStorage.getItem('bdi_accent');if(a)document.documentElement.dataset.accent=a;}catch(e){}})();
     </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -38,7 +38,7 @@ tailwind.config = { theme: { extend: {
     <script src="https://cdn.jsdelivr.net/npm/merkletreejs@latest/merkletree.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 
-    <link rel="stylesheet" href="assets/css/style.css?v=20261214">
+    <link rel="stylesheet" href="assets/css/style.css?v=20261215">
 </head>
 <body class="bg-canvas h-screen overflow-hidden text-ink font-sans">
     
@@ -661,6 +661,17 @@ tailwind.config = { theme: { extend: {
                                 </div>
                                 <div class="flex items-center justify-between bg-sunken p-4 rounded-lg border border-line">
                                     <div>
+                                        <h6 class="text-soft font-bold text-sm">Màu nhấn giao diện</h6>
+                                        <p class="text-xs text-faint mt-1">Đổi tông màu chính của toàn ứng dụng — lưu trên trình duyệt này.</p>
+                                    </div>
+                                    <div class="flex items-center gap-2.5 shrink-0" id="accent-picker">
+                                        <button type="button" data-accent="" class="accent-dot" style="background:#38586b" title="Xanh slate (mặc định)"></button>
+                                        <button type="button" data-accent="cyan" class="accent-dot" style="background:#32646c" title="Xanh cyan"></button>
+                                        <button type="button" data-accent="violet" class="accent-dot" style="background:#5c4e78" title="Tím violet"></button>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between bg-sunken p-4 rounded-lg border border-line">
+                                    <div>
                                         <h6 class="text-soft font-bold text-sm">Chế độ tự động đồng bộ (Auto-Sync)</h6>
                                         <p class="text-xs text-faint mt-1">Tự động làm mới Sổ cái giao dịch &amp; danh sách thu hồi sau mỗi 10 giây.</p>
                                     </div>
@@ -1045,6 +1056,26 @@ tailwind.config = { theme: { extend: {
             try { localStorage.setItem('bdi_theme', dark ? 'dark' : 'light'); } catch (e) {}
             if (label) label.innerText = dark ? 'Tối' : 'Sáng';
         });
+        apply();
+    })();
+
+    // Accent color picker — data-accent trên <html>, persist bdi_accent.
+    // Đồng bộ sang verify/partner qua cùng localStorage key.
+    (function () {
+        const picker = document.getElementById('accent-picker');
+        if (!picker) return;
+        const dots = picker.querySelectorAll('.accent-dot');
+        const apply = () => {
+            const cur = document.documentElement.dataset.accent || '';
+            dots.forEach(d => d.classList.toggle('active', (d.dataset.accent || '') === cur));
+        };
+        dots.forEach(d => d.addEventListener('click', () => {
+            const v = d.dataset.accent || '';
+            if (v) document.documentElement.dataset.accent = v;
+            else delete document.documentElement.dataset.accent;
+            try { localStorage.setItem('bdi_accent', v); } catch (e) {}
+            apply();
+        }));
         apply();
     })();
 
