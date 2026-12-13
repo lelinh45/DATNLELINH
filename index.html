@@ -26,7 +26,7 @@ tailwind.config = { theme: { extend: {
     'warn-soft':'var(--warn-soft)', violet:'var(--violet)', 'violet-soft':'var(--violet-soft)',
     info:'var(--info)', 'info-soft':'var(--info-soft)'
   },
-  fontFamily: { sans: ['Inter','system-ui','-apple-system','Segoe UI','Roboto','sans-serif'] }
+  fontFamily: { sans: ['Geist','Inter','system-ui','-apple-system','Segoe UI','Roboto','sans-serif'] }
 }}};
     </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -38,15 +38,15 @@ tailwind.config = { theme: { extend: {
     <script src="https://cdn.jsdelivr.net/npm/merkletreejs@latest/merkletree.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 
-    <link rel="stylesheet" href="assets/css/style.css?v=20261122">
+    <link rel="stylesheet" href="assets/css/style.css?v=20261213">
 </head>
 <body class="bg-canvas h-screen overflow-hidden text-ink font-sans">
     
     <!-- MÀN HÌNH ĐĂNG NHẬP -->
     <div id="login-screen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-canvas">
-        <div class="bg-panel p-10 rounded-lg border border-line shadow-sm backdrop-blur-md text-center max-w-md w-full relative overflow-hidden">
+        <div class="bg-panel p-10 rounded-3xl border border-line shadow-xl backdrop-blur-md text-center max-w-md w-full relative overflow-hidden">
             
-            <div class="bg-accent w-16 h-16 rounded-lg flex items-center justify-center mx-auto mb-6 relative z-10">
+            <div class="bg-accent w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 relative z-10">
                 <i class="fa-solid fa-shield-halved text-white text-3xl"></i>
             </div>
             <h1 class="text-2xl font-bold text-ink tracking-wide mb-2 relative z-10">Data<span class="text-accent">Integrity</span></h1>
@@ -107,7 +107,7 @@ tailwind.config = { theme: { extend: {
         <!-- Sidebar -->
         <aside class="w-64 min-h-screen bg-sidebar text-soft flex flex-col border-r border-line font-sans shrink-0">
           <div class="flex items-center gap-3 px-6 py-8">
-            <div class="bg-accent p-2 rounded-lg">
+            <div class="bg-accent p-2 rounded-xl">
               <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
             </div>
             <span class="text-xl font-bold text-ink tracking-wide">Data<span class="text-accent">Integrity</span></span>
