@@ -382,3 +382,94 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 @keyframes bdi-wait-stripes {
     to { background-position: -32px 0; }
 }
+
+/* ==========================================================================
+   PHASE 2 — Glass Island layout + motion + polish
+   ========================================================================== */
+
+/* ---------- App shell: sidebar "đảo" kính + content panel lớn ---------- */
+
+#app-container { gap: 12px; padding: 12px; }
+
+#app-container > aside {
+    border-radius: 20px;
+    border: 1px solid var(--line);
+    box-shadow: var(--raised-shadow-lg);
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+#app-container > main {
+    border-radius: 20px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    box-shadow: var(--raised-shadow-lg);
+    overflow: hidden;
+}
+
+/* Vùng nội dung lõm nhẹ hơn panel → card/bảng nổi bật (độ sâu SoftUI) */
+#app-container main > .overflow-y-auto { background: var(--sunken); }
+
+@media (max-width: 1023px) {
+    #app-container { padding: 8px; gap: 8px; }
+    #app-container > aside { border-radius: 0; border: none; }
+    #app-container > main { border-radius: 14px; }
+}
+
+/* ---------- Motion: chuyển tab mượt ---------- */
+
+@keyframes bdi-tab-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+#app-container [id^="tab-"]:not(.hidden) { animation: bdi-tab-in .18s ease both; }
+
+/* Nút .btn hover nâng nhẹ — chiều sâu SoftUI */
+.btn { transition: box-shadow .15s ease, background .15s ease, border-color .15s ease, transform .15s ease; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+
+/* Toggle SoftUI: rãnh lõm, núm trượt */
+.peer + div { box-shadow: var(--well-shadow); }
+.peer:checked + div { box-shadow: var(--btn-shadow); }
+
+/* ---------- Skeleton shimmer cho bảng đang tải ---------- */
+
+@keyframes bdi-shimmer {
+    to { background-position: -200% 0; }
+}
+.bdi-skel {
+    border-radius: 8px;
+    background: linear-gradient(90deg, var(--sunken) 25%, var(--hover) 50%, var(--sunken) 75%);
+    background-size: 200% 100%;
+    animation: bdi-shimmer 1.2s linear infinite;
+}
+
+/* ---------- Login: nền blob màu + card kính nổi ---------- */
+
+#login-screen { position: relative; }
+#login-screen::before,
+#login-screen::after {
+    content: ''; position: absolute; border-radius: 50%;
+    filter: blur(70px); opacity: .55; pointer-events: none;
+}
+#login-screen::before {
+    width: 460px; height: 460px; top: -140px; left: -120px;
+    background: var(--accent-soft);
+}
+#login-screen::after {
+    width: 420px; height: 420px; bottom: -160px; right: -100px;
+    background: var(--violet-soft);
+}
+#login-screen > div {
+    position: relative; z-index: 1;
+    border-radius: 20px !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: var(--raised-shadow-lg) !important;
+}
+
+/* ---------- Header trong panel: chân header tinh tế ---------- */
+
+#app-container main > header { border-bottom: 1px solid var(--line); }
+#app-container main > header .rounded-full { box-shadow: var(--btn-shadow); }

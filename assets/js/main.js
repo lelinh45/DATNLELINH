@@ -3238,11 +3238,11 @@ async function loadTransactionHistory(onScan, opts = {}) {
                 });
             }
         }
-        tbody.innerHTML = html === '' ? '<tr><td colspan="7" class="px-4 py-10 text-center text-faint">Không có tài liệu hợp lệ nào.</td></tr>' : html;
+        tbody.innerHTML = html === '' ? '<tr><td colspan="7" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-link empty-icon"></i><div class="empty-text">Không có tài liệu hợp lệ nào</div><div class="empty-hint">Tài liệu đóng dấu sẽ xuất hiện tại đây</div></div></td></tr>' : html;
         // Bảng riêng tài liệu đối tác + chip chọn API key/tổ chức
         const pBody = document.getElementById('partner-docs-body');
         if (pBody) pBody.innerHTML = partnerHtml ||
-            '<tr><td colspan="6" class="px-4 py-10 text-center text-faint">Chưa có tài liệu đối tác nào.</td></tr>';
+            '<tr><td colspan="6" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-handshake empty-icon"></i><div class="empty-text">Chưa có tài liệu đối tác nào</div><div class="empty-hint">Tài liệu upload qua API key sẽ hiện tại đây</div></div></td></tr>';
         renderPartnerOrgChips();
         filterHistoryTable();
         fillTxFees(tbody); // điền phí gas sau khi render — không chặn bảng
@@ -3393,7 +3393,7 @@ async function loadRevokedHistory(onScan, opts = {}) {
         }
 
         if (html === '') {
-            tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-10 text-center text-faint">Tuyệt vời. Chưa có tài liệu nào bị thu hồi.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-shield-halved empty-icon"></i><div class="empty-text">Chưa có tài liệu nào bị thu hồi</div><div class="empty-hint">Tài liệu bị vô hiệu hóa sẽ lưu tại đây</div></div></td></tr>';
         } else {
             tbody.innerHTML = html;
             filterRevokedTable();
@@ -3417,7 +3417,7 @@ async function loadAPIKeys() {
         if (isAuthErr) return tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-10 text-center text-faint">Đang chờ đăng nhập ví...</td></tr>';
         return tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-10 text-center text-err">${esc(e.message)}</td></tr>`;
     }
-    if (keys.length === 0) return tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-10 text-center text-faint">Chưa có API Key nào được khởi tạo.</td></tr>';
+    if (keys.length === 0) return tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-key empty-icon"></i><div class="empty-text">Chưa có API Key nào</div><div class="empty-hint">Tạo key để tổ chức đối tác upload tài liệu</div></div></td></tr>';
 
     tbody.innerHTML = keys.map(k => {
         const whOn = !!k.webhookUrl;
@@ -3783,7 +3783,7 @@ window.loadWalletRoles = async function() {
     } catch (e) {}
 
     if (wallets.length === 0) {
-        return tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-10 text-center text-faint">Chưa có dữ liệu ví.</td></tr>';
+        return tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-users empty-icon"></i><div class="empty-text">Chưa có dữ liệu ví</div><div class="empty-hint">Ví đăng nhập sẽ xuất hiện tại đây</div></div></td></tr>';
     }
 
     // 5. SẮP XẾP BẢNG
@@ -4676,7 +4676,7 @@ window.openStorageModal = async function(walletAddress) {
             }
         }
         
-        tbody.innerHTML = html === '' ? '<tr><td colspan="5" class="px-4 py-10 text-center text-faint">Ví này chưa tải lên tài liệu nào.</td></tr>' : html;
+        tbody.innerHTML = html === '' ? '<tr><td colspan="5" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-file-circle-xmark empty-icon"></i><div class="empty-text">Ví này chưa tải lên tài liệu nào</div></div></td></tr>' : html;
     } catch (error) {
         tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-10 text-center text-err">Lỗi khi truy xuất Blockchain. Hãy chắc chắn bạn đã kết nối ví.</td></tr>';
     }
