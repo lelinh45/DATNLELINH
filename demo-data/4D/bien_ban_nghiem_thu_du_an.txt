@@ -1,0 +1,26 @@
+BIÊN BẢN NGHIỆM THU DỰ ÁN PHẦN MỀM
+Số: BB-2027/08
+
+Dự án: "Nền tảng xác thực tài liệu số BDI"
+Khách hàng: Ngân hàng TMCP ABC Việt Nam
+Đơn vị thực hiện: Công ty TNHH Giải pháp Số FPT
+
+Thời gian nghiệm thu: 14 giờ 00 phút, ngày 10 tháng 01 năm 2027
+Địa điểm: Phòng họp tầng 5, Tòa nhà ABC, Quận 1, TP. Hồ Chí Minh
+
+Thành phần tham dự:
+- Đại diện khách hàng: Ông Nguyễn Văn Phát - Trưởng phòng CNTT
+- Đại diện nhà thầu: Bà Lê Thị Linh - Trưởng nhóm phát triển
+- Giám sát dự án: Ông Vũ Đức Thắng
+
+Nội dung nghiệm thu:
+1. Hệ thống đã triển khai đầy đủ chức năng upload, mã hóa, lưu trữ
+   IPFS và ghi nhận băm trên blockchain Ethereum Sepolia.
+2. Kiểm thử 50 mẫu tài liệu, tỷ lệ xác thực chính xác 100%.
+3. Hiệu năng: thời gian xác thực trung bình dưới 8 giây/tài liệu.
+
+Kết luận: ĐẠT yêu cầu nghiệm thu. Đề nghị thanh toán đợt 2 theo hợp
+đồng số HĐ-2026/112 với giá trị 280.000.000 VNĐ.
+
+ĐẠI DIỆN KHÁCH HÀNG      ĐẠI DIỆN NHÀ THẦU       GIÁM SÁT
+(Ký, đóng dấu)            (Ký, ghi rõ họ tên)     (Ký, ghi rõ họ tên)
