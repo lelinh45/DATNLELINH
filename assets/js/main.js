@@ -2929,17 +2929,22 @@ window.runAuditReconcile = async function() {
     }
 };
 
-async function loadTransactionHistory(onScan) {
+async function loadTransactionHistory(onScan, opts = {}) {
     const tbody = document.getElementById('history-table-body');
     if (!tbody) return;
     const auditBtn = document.getElementById('btn-audit');
     if (auditBtn) auditBtn.classList.toggle('hidden', !window.__isAdminWallet);
-    
-    tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-accent"><i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang quét sổ cái Blockchain...</td></tr>';
+
+    // silent = auto-sync nền: giữ nguyên bảng cũ, không flash spinner
+    // "Đang quét" mỗi 10s — chỉ hiện spinner khi bảng trống hoặc user chủ động tải lại.
+    const silent = !!opts.silent;
+    if (!silent || tbody.rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-accent"><i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang quét sổ cái Blockchain...</td></tr>';
+    }
     // Tiến độ quét block thật từ getEventsInChunks — lần đầu vào origin
     // (cache localStorage rỗng) phải quét hàng trăm chunk, cần thấy % để
     // không tưởng app bị treo.
-    const scanTd = tbody.querySelector('td');
+    const scanTd = silent ? null : tbody.querySelector('td');
     const scanPct = (to, latest) => {
         if (latest > 0) {
             const pct = Math.min(99, Math.round((to / latest) * 100));
@@ -3247,12 +3252,16 @@ async function loadTransactionHistory(onScan) {
     }
 }
 
-async function loadRevokedHistory(onScan) {
+async function loadRevokedHistory(onScan, opts = {}) {
     const tbody = document.getElementById('revoked-table-body');
     if (!tbody) return;
-    
-    tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-10 text-center text-err"><i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang truy xuất Kho lưu trữ thu hồi...</td></tr>';
-    const scanTd = tbody.querySelector('td');
+
+    // silent = auto-sync nền — không flash spinner (giống loadTransactionHistory)
+    const silent = !!opts.silent;
+    if (!silent || tbody.rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-10 text-center text-err"><i class="fa-solid fa-circle-notch fa-spin me-2"></i> Đang truy xuất Kho lưu trữ thu hồi...</td></tr>';
+    }
+    const scanTd = silent ? null : tbody.querySelector('td');
     const scanPct = (to, latest) => {
         if (latest > 0) {
             const pct = Math.min(99, Math.round((to / latest) * 100));
@@ -3535,8 +3544,8 @@ function applyAutoSync() {
     autoSyncTimer = setInterval(() => {
         if (document.visibilityState !== 'visible') return;
         if (!web3 || !web3.currentAccount) return;
-        if (typeof loadTransactionHistory === 'function') loadTransactionHistory();
-        if (typeof loadRevokedHistory === 'function') loadRevokedHistory();
+        if (typeof loadTransactionHistory === 'function') loadTransactionHistory(null, { silent: true });
+        if (typeof loadRevokedHistory === 'function') loadRevokedHistory(null, { silent: true });
     }, 10000);
 }
 
