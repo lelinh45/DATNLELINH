@@ -1,0 +1,6 @@
+QUANTUM COMPUTER ĐẠT 1.000 QUBIT ỔN ĐỊNH
+
+IBM công bố hệ thống lượng tử 1.000 qubit vật lý với lỗi dưới
+0,1%, bước tiến tới máy tính lượng tử thực dụng trước 2030.
+
+Nguồn: IBM Research

@@ -1,0 +1,6 @@
+AI PHÁT HIỆN UNG THƯ SỚM QUA XÉT NGHIỆM MÁU
+
+Mô hình AI tại BV K đạt độ chính xác 94,2% phát hiện ung thư gan
+giai đoạn sớm từ xét nghiệm máu thường quy.
+
+Nguồn: Tạp chí Y học Việt Nam
