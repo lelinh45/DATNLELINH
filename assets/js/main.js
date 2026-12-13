@@ -3300,6 +3300,9 @@ async function loadRevokedHistory(onScan, opts = {}) {
                 
                 let fileName = docId.replace(/_\d+$/, '').replace(/\.enc$/, '');
                 const searchPayload = esc(`${docId} ${fileName} ${uploader} ${revokedBy} ${createTime} ${reason}`.toLowerCase());
+                const rwl = window.getWalletLabel(uploader);
+                const rwb = window.getWalletLabel(revokedBy);
+                const walletCell = (wl) => `<span class="truncate max-w-[110px] inline-block align-bottom" title="${esc(wl.name !== wl.short ? wl.name + ' (' + wl.full + ')' : wl.full)}">${wl.isAdmin ? '<span class="text-warn font-bold bg-warn-soft px-1 py-0.5 rounded border border-warn mr-1 text-[9px] uppercase">Admin</span>' : ''}${esc(wl.name)}</span>`;
 
                 html += `
                 <tr class="border-b border-line bg-err-soft hover:bg-err-soft transition" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}">
@@ -3308,13 +3311,13 @@ async function loadRevokedHistory(onScan, opts = {}) {
                     <div class="truncate max-w-[150px]" title="${esc(docId)}">${esc(docId)}</div>
                     </td>
                     <td class="px-3 py-2 text-xs text-soft">
-                        <div>${window.getWalletName(uploader)}</div>
+                        <div class="truncate" title="${esc(rwl.name)}">${walletCell(rwl)}</div>
                         ${window.partnerBadge(partnerOrgs, docId)}
                     </td>
                     <td class="px-3 py-2 text-xs text-soft">
-                        <div class="text-err font-medium mb-1">${esc(reason)}</div>
+                        <div class="text-err font-medium mb-1 truncate" title="${esc(reason)}">${esc(reason)}</div>
                         <div class="flex items-center font-mono text-faint text-[10px]">
-                            <span class="mr-1">Bởi:</span> ${window.getWalletName(revokedBy)}
+                            <span class="mr-1">Bởi:</span> <span class="truncate max-w-[90px] inline-block" title="${esc(rwb.name)}">${esc(rwb.name)}</span>
                         </div>
                     </td>
                     <td class="px-3 py-2 text-center"><span class="bg-err-soft text-err px-2 py-1 rounded text-[10px] font-bold">REVOKED (ON-CHAIN)</span></td>
@@ -3348,6 +3351,8 @@ async function loadRevokedHistory(onScan, opts = {}) {
                         const revokeTimeStr = fileDoc.revokedAt ? window.formatTimeForce(fileDoc.revokedAt) : createTime;
                         
                         const searchPayload = esc(`${fileDoc.docId} ${fileDoc.fileName} ${batch.uploader} ${createTime} ${reason}`.toLowerCase());
+                        const rwl2 = window.getWalletLabel(batch.uploader);
+                        const rwb2 = window.getWalletLabel(revoker);
 
                         html += `
                         <tr class="border-b border-line bg-err-soft hover:bg-err-soft transition" data-search="${searchPayload}" data-uploader="${esc(String(batch.uploader).toLowerCase())}">
@@ -3356,12 +3361,12 @@ async function loadRevokedHistory(onScan, opts = {}) {
                             <div class="truncate max-w-[150px]" title="${esc(fileDoc.docId)}">${esc(fileDoc.docId)}</div>
                             </td>
                             <td class="px-3 py-2 text-xs text-soft">
-                                <div>${window.getWalletName(batch.uploader)}</div>
+                                <div class="truncate" title="${esc(rwl2.name)}"><span class="truncate max-w-[110px] inline-block align-bottom" title="${esc(rwl2.name !== rwl2.short ? rwl2.name + ' (' + rwl2.full + ')' : rwl2.full)}">${rwl2.isAdmin ? '<span class="text-warn font-bold bg-warn-soft px-1 py-0.5 rounded border border-warn mr-1 text-[9px] uppercase">Admin</span>' : ''}${esc(rwl2.name)}</span></div>
                             </td>
                             <td class="px-3 py-2 text-xs text-soft">
-                                <div class="text-err font-medium mb-1">${esc(reason)} <span class="text-[9px] text-faint ml-1">(${esc(revokeTimeStr)})</span></div>
+                                <div class="text-err font-medium mb-1 truncate" title="${esc(reason)}">${esc(reason)} <span class="text-[9px] text-faint ml-1">(${esc(revokeTimeStr)})</span></div>
                                 <div class="flex items-center font-mono text-faint text-[10px]">
-                                    <span class="mr-1">Bởi:</span> ${window.getWalletName(revoker)}
+                                    <span class="mr-1">Bởi:</span> <span class="truncate max-w-[90px] inline-block" title="${esc(rwb2.name)}">${esc(rwb2.name)}</span>
                                 </div>
                             </td>
                             <td class="px-3 py-2 text-center">
