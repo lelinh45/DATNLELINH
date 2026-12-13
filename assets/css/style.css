@@ -533,6 +533,11 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
     .card:hover { transform: none; }
 }
 
+/* Đồng hồ header: ẩn dưới 640px — KHÔNG dùng class Tailwind "hidden sm:flex"
+   vì .hidden{display:none!important} của mình luôn thắng sm:flex. */
+.clock-pill { display: none; }
+@media (min-width: 640px) { .clock-pill { display: flex; } }
+
 /* ---------- Accent picker dots ---------- */
 
 .accent-dot {
