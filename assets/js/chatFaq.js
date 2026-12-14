@@ -44,18 +44,22 @@ const FAQ = [
     }
 ];
 
-const norm = (s) => String(s || '').toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '') // bo dau tieng Viet de match linh hoat
-    .replace(/đ/g, 'd');
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Khớp theo ranh giới từ — tránh 'tải' ăn theo 'tài liệu'
+const hasWord = (hay, needle) =>
+    new RegExp(`(?<![\\p{L}\\p{N}])${escRe(needle)}(?![\\p{L}\\p{N}])`, 'u').test(hay);
 
-// Trả về { answer } nếu khớp FAQ, { escalate: true } nếu user muốn gặp admin,
-// hoặc null nếu không rõ → caller quyết định fallback.
+// Match trên chữ CÓ DẤU — cố tình KHÔNG bỏ dấu: 'tải' (upload) và 'tài'
+// (tài liệu) normalize về cùng 'tai' nên khử dấu sẽ va chạm. Câu gõ không
+// dấu đơn giản là trượt FAQ → rơi xuống bot AI vẫn trả lời được.
 export function matchFaq(text) {
-    const t = norm(text);
-    if (!t) return null;
+    const raw = String(text || '').toLowerCase().trim();
+    if (!raw) return null;
     for (const f of FAQ) {
-        if (f.keys.some(k => t.includes(norm(k)))) {
-            return f.a === null ? { escalate: true } : { answer: f.a };
+        for (const k of f.keys) {
+            if (hasWord(raw, k.toLowerCase())) {
+                return f.a === null ? { escalate: true } : { answer: f.a };
+            }
         }
     }
     return null;

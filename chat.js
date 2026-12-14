@@ -9,7 +9,7 @@ import express from 'express';
 const ADDR_RE = /^0x[a-f0-9]{40}$/;
 const MAX_LEN = 2000;
 
-export function createChat({ messageModel, requireAuth, getRoleRank }) {
+export function createChat({ messageModel, requireAuth, getRoleRank, onUserMessage }) {
     const router = express.Router();
     router.use(requireAuth);
 
@@ -104,6 +104,14 @@ export function createChat({ messageModel, requireAuth, getRoleRank }) {
                 from = 'user';
             }
             const doc = await messageModel.create({ wallet, from, text });
+            // User gửi tin: nếu đây là tin user CHƯA ĐỌC đầu tiên của hội thoại
+            // → báo admin/quản lý (1 lần mỗi đợt câu hỏi, không spam mỗi tin nhắn)
+            if (from === 'user' && onUserMessage) {
+                try {
+                    const unread = await messageModel.countDocuments({ wallet, from: 'user', readAt: null });
+                    if (unread === 1) onUserMessage(wallet, text).catch(() => {});
+                } catch { /* hook lỗi không chặn gửi tin */ }
+            }
             res.json({ success: true, message: pub(doc) });
         } catch (e) {
             res.status(500).json({ success: false, message: 'Lỗi gửi tin nhắn' });

@@ -32,6 +32,7 @@ import TamperEvent from './models/TamperEvent.js';
 import PendingSignature from './models/PendingSignature.js';
 import SupportMessage from './models/SupportMessage.js';
 import { createChat } from './chat.js';
+import { createChatBot } from './bot.js';
 import { sealDomain, sealMessage, isValidSealSignature, recoverSealSigner } from './sealVerify.js';
 import { createAuth } from './auth.js';
 import { buildVersionChain } from './lineage.js';
@@ -259,7 +260,18 @@ const { router: authRouter, requireAuth, requireRole, requireStepUp, getRoleRank
 });
 app.use('/api/auth', authRouter);
 // Chat hỗ trợ user ↔ admin — mọi route đều cần JWT ví đã đăng nhập
-app.use('/api/chat', createChat({ messageModel: SupportMessage, requireAuth, getRoleRank }));
+const chatBot = createChatBot({
+    batchModel: Batch, walletModel: Wallet, notificationModel: Notification,
+    requireAuth, getRoleRank, ai
+});
+app.use('/api/chat', createChat({
+    messageModel: SupportMessage, requireAuth, getRoleRank,
+    onUserMessage: chatBot.notifyAdmins // tin user đầu tiên chưa đọc → báo ADMIN/QUẢN LÝ
+}));
+// Bot AI: FAQ + tra cứu tài liệu + Gemini — rate limit riêng vì tốn phí API
+const chatBotLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false });
+app.use('/api/chat/bot', chatBotLimiter);
+app.use('/api/chat', chatBot.router);
 if (!process.env.JWT_SECRET) {
     console.warn('⚠️  JWT_SECRET chưa được cấu hình trong .env — mọi API xác thực sẽ trả 500 cho tới khi cấu hình.');
 }

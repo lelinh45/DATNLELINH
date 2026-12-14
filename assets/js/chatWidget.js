@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js?v=20261221';
-import { matchFaq, FAQ_CHIPS } from './chatFaq.js?v=20261230';
+import { matchFaq, FAQ_CHIPS } from './chatFaq.js?v=20261231';
 
 // =====================================================================
 // WIDGET HỖ TRỢ nổi (góc phải dưới) — index/verify/partner.
@@ -216,13 +216,31 @@ export function initChatWidget() {
 
     fab.addEventListener('click', () => open ? closePanel() : openPanel());
     document.getElementById('chat-close').addEventListener('click', closePanel);
-    escBtn.addEventListener('click', toAdminMode);
+    escBtn.addEventListener('click', () => {
+        // Báo admin biết user muốn gặp người — server tạo notification cho ADMIN/QUẢN LÝ
+        const t = input.value.trim();
+        api('/chat/escalate', { method: 'POST', body: JSON.stringify(t ? { text: t } : {}) }).catch(() => {});
+        toAdminMode();
+        input.focus();
+    });
+
+    // Hỏi bot AI (server): FAQ → tra cứu tài liệu → Gemini
+    const askBot = async (text) => {
+        try {
+            const history = msgs.slice(-6).map(m => ({
+                from: (m.from === 'user' || m.from === 'user-local') ? 'user' : 'bot',
+                text: m.text
+            }));
+            return await api('/chat/bot', { method: 'POST', body: JSON.stringify({ text, history }) });
+        } catch (e) { console.error('[chat-bot]', e); return null; }
+    };
 
     const send = async () => {
         const text = input.value.trim();
         if (!text || sending) return;
 
-        // Chế độ bot: thử FAQ trước — khớp thì trả lời local, không gọi server
+        // Chế độ bot: FAQ từ khóa trước (tức thì) → miss thì hỏi bot AI
+        // (tra cứu tài liệu + Gemini) → bí thì chuyển sang chat admin
         if (mode === 'bot') {
             const hit = matchFaq(text);
             if (hit && hit.answer) {
@@ -231,7 +249,20 @@ export function initChatWidget() {
                 pushLocal('bot-local', hit.answer);
                 return;
             }
-            toAdminMode(); // không khớp FAQ hoặc user xin gặp admin → chuyển kênh
+            if (!(hit && hit.escalate)) {
+                sending = true;
+                statusEl.textContent = 'Bot đang tra cứu…';
+                const res = await askBot(text);
+                sending = false;
+                setAuthUI(true);
+                if (res && res.type === 'answer' && res.answer) {
+                    input.value = '';
+                    pushLocal('user-local', text);
+                    pushLocal('bot-local', res.answer);
+                    return;
+                }
+            }
+            toAdminMode(); // FAQ bảo gặp admin / AI bí / API lỗi → kênh người thật
         }
 
         sending = true;
