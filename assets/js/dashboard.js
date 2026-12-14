@@ -29,6 +29,11 @@ let _errors = {};          // src -> true
 let _blockTs = {};         // blockNumber -> unix ts (session)
 let _docTs = null;         // docId -> unix ts (persist localStorage)
 let _dayActors = null;     // [dayIndex] -> { addr -> {count, docIds[]} } — ai up ngày nào
+// Cửa sổ biểu đồ trượt 30 ngày: _winEnd = ngày cuối, _winFocus = cột highlight
+// sau khi chọn từ lịch, _dayBounds = {min,max} ngày có data sớm nhất/muộn nhất.
+let _winEnd = null;
+let _winFocus = -1;
+let _dayBounds = null;
 
 const $ = (id) => document.getElementById(id);
 function dbg(msg) { window.__dashDebug = msg; }
@@ -257,6 +262,44 @@ async function renderFeed() {
         </li>`).join('')}</ul>`;
 }
 
+const DAY_MS = 86400000;
+const dayMid = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fmtD = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+
+// Block ↔ timestamp: binary search trên provider.getBlock — ~log2(block)
+// RPC mỗi bound, kết quả cache trong _blockTs cho các lần điều hướng sau.
+async function blockAtTs(tsSec) {
+    const latest = _latestBlock || await _ctx.web3.provider.getBlockNumber();
+    let lo = 0, hi = latest, guard = 0;
+    while (lo < hi && guard++ < 64) {
+        const m = Math.floor((lo + hi) / 2);
+        let t = _blockTs[m];
+        if (t === undefined) {
+            try { const b = await _ctx.web3.provider.getBlock(m); t = b ? Number(b.timestamp) : 0; }
+            catch { t = 0; }
+            _blockTs[m] = t;
+        }
+        if (t >= tsSec) hi = m; else lo = m + 1;
+    }
+    return lo;
+}
+
+// Ngày data sớm nhất/muộn nhất — suy từ block min/max của events
+// (2 getBlock duy nhất, cache lại). Dùng làm biên cho nút ‹ › và date picker.
+async function dataDayBounds() {
+    if (_dayBounds) return _dayBounds;
+    const blocks = _added.map(ev => Number(ev.blockNumber)).filter(b => b > 0);
+    if (!blocks.length || !_ctx?.web3?.provider) return null;
+    let mn = Infinity, mx = -Infinity;
+    for (const b of blocks) { if (b < mn) mn = b; if (b > mx) mx = b; }
+    await resolveBlockTs([mn, mx]);
+    const tMin = _blockTs[mn], tMax = _blockTs[mx];
+    if (!tMin || !tMax) return null;
+    _dayBounds = { min: dayMid(new Date(tMin * 1000)), max: dayMid(new Date(tMax * 1000)) };
+    return _dayBounds;
+}
+
 async function renderChart() {
     const box = $('dash-chart');
     if (!box) return;
@@ -267,24 +310,33 @@ async function renderChart() {
     }
     box.innerHTML = '<div class="text-xs text-faint py-6 text-center">Đang tải timestamp…</div>';
 
-    // Chỉ event trong 30 ngày gần nhất; resolve block ts (dedupe + cache).
-    // Cap 600 event gần nhất — tránh hàng nghìn getBlock ở lần tải đầu;
-    // event cũ hơn sẽ được cache dần qua các lần refresh sau.
-    const cutoff = Math.floor(Date.now() / 1000) - CHART_DAYS * 86400;
+    // Cửa sổ 30 ngày TRƯỢT: mặc định kết thúc ở ngày up gần nhất (không phải
+    // hôm nay nếu hôm nay chưa ai up). ‹ › dịch 15 ngày; lịch chọn ngày sẽ
+    // căn giữa cửa sổ và highlight cột đó.
     const cache = loadTsCache();
-    const recentAdded = [..._added]
-        .sort((a, b) => (Number(b.blockNumber) || 0) - (Number(a.blockNumber) || 0))
-        .slice(0, 600);
-    const needResolve = recentAdded.filter(ev => {
-        const docId = ev.args?.[0];
-        return !(docId && cache[docId]);
-    });
+    const bounds = await dataDayBounds();
+    const todayMid = dayMid(new Date());
+    const maxEnd = bounds ? bounds.max : todayMid;
+    if (!_winEnd || _winEnd > maxEnd) _winEnd = maxEnd;
+    const winEnd = _winEnd;
+    const winStart = new Date(winEnd.getTime() - (CHART_DAYS - 1) * DAY_MS);
+    const cutoff = Math.floor(winStart.getTime() / 1000);
+
+    // Block range của cửa sổ → chỉ resolve event thuộc cửa sổ đang xem.
+    // Ngày cũ vẫn đếm đúng ngay (không phụ thuộc 600 event gần nhất như cũ);
+    // budget giới hạn getBlock mỗi render, phần còn lại cache dần qua refresh.
+    const bHi = await blockAtTs(Math.floor(winEnd.getTime() / 1000) + 86400);
+    const bLo = await blockAtTs(cutoff);
+    const inWindow = _added
+        .filter(ev => { const b = Number(ev.blockNumber) || 0; return b >= bLo && b <= bHi; })
+        .sort((a, b) => (Number(b.blockNumber) || 0) - (Number(a.blockNumber) || 0));
+    const RESOLVE_BUDGET = 1200;
+    const needResolve = inWindow.filter(ev => !(ev.args?.[0] && cache[ev.args[0]])).slice(0, RESOLVE_BUDGET);
     // Gán ts từ cache trước
     const dayCount = new Array(CHART_DAYS).fill(0);
-    const today = new Date(); today.setHours(0, 0, 0, 0);
     const dayIndex = (ts) => {
-        const d = new Date(ts * 1000); d.setHours(0, 0, 0, 0);
-        return CHART_DAYS - 1 - Math.floor((today - d) / 86400000);
+        const d = dayMid(new Date(ts * 1000));
+        return CHART_DAYS - 1 - Math.floor((winEnd - d) / DAY_MS);
     };
     const tsOf = (ev) => {
         const docId = ev.args?.[0];
@@ -321,8 +373,20 @@ async function renderChart() {
         }
     }
     for (const c of dayCount) if (c > max) max = c;
+    // Biên nút ‹ › — tính trước để render toolbar disabled đúng
+    const canPrev = bounds ? winStart.getTime() > bounds.min.getTime() : false;
+    const canNext = winEnd.getTime() < maxEnd.getTime();
     if (!total) {
-        box.innerHTML = `<div class="empty"><i class="fa-solid fa-chart-column empty-icon"></i><div class="empty-text">Chưa có dữ liệu trong 30 ngày</div></div>`;
+        box.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+                <span class="text-[11px] text-faint">0 tài liệu · ${fmtD(winStart)} – ${fmtD(winEnd)}</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" data-act="dash-prev" ${canPrev ? '' : 'disabled'} class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-ink hover:border-line-strong transition disabled:opacity-40 disabled:cursor-not-allowed text-xs" title="Lùi 7 ngày"><i class="fa-solid fa-chevron-left text-[10px]"></i></button>
+                    <button type="button" data-act="dash-cal" class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-accent hover:border-accent-line transition text-xs" title="Chọn ngày"><i class="fa-regular fa-calendar"></i></button>
+                    <button type="button" data-act="dash-next" ${canNext ? '' : 'disabled'} class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-ink hover:border-line-strong transition disabled:opacity-40 disabled:cursor-not-allowed text-xs" title="Tiến 7 ngày"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
+                </div>
+            </div>
+            <div class="empty"><i class="fa-solid fa-chart-column empty-icon"></i><div class="empty-text">Không có dữ liệu trong khoảng này</div><div class="empty-hint">Dùng ‹ › hoặc lịch để xem ngày khác</div></div>`;
         return;
     }
     // SVG bar chart — viewBox 600x150, cột accent bo đỉnh, <title> tooltip.
@@ -344,6 +408,7 @@ async function renderChart() {
         grid += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - 4}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"${v === 0 ? ' stroke-dasharray="none"' : ' stroke-dasharray="3 3" opacity="0.6"'}/>`;
         if (v > 0) grid += `<text x="${padL - 4}" y="${(y + 3).toFixed(1)}" font-size="8" fill="var(--faint)" text-anchor="end">${v}</text>`;
     }
+    const focus = (_winFocus >= 0 && _winFocus < CHART_DAYS) ? _winFocus : -1;
     let bars = '';
     for (let i = 0; i < CHART_DAYS; i++) {
         const c = dayCount[i];
@@ -351,23 +416,28 @@ async function renderChart() {
         const h = Math.max(2, (c / max) * plotH);
         const x = padL + i * slot + (slot - bw) / 2;
         const y = padT + plotH - h;
-        const d = new Date(today.getTime() - (CHART_DAYS - 1 - i) * 86400000);
+        const d = new Date(winEnd.getTime() - (CHART_DAYS - 1 - i) * DAY_MS);
         const lbl = `${d.getDate()}/${d.getMonth() + 1}`;
-        bars += `<rect class="bdi-bar" data-act="dash-day" data-i="${i}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="var(--accent)"><title>${c} tài liệu — ${lbl} · bấm xem ai upload</title></rect>` +
-            `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="8" font-weight="700" fill="var(--ink)" text-anchor="middle">${c}</text>`;
+        // Ngày được chọn từ lịch: sáng hơn + viền accent + các cột khác mờ đi
+        const dim = focus >= 0 && i !== focus ? ' opacity="0.45"' : '';
+        const stroke = i === focus ? ' stroke="var(--accent-ink)" stroke-width="1.5"' : '';
+        bars += `<rect class="bdi-bar" data-act="dash-day" data-i="${i}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="var(--accent)"${dim}${stroke}><title>${c} tài liệu — ${lbl} · bấm xem ai upload</title></rect>` +
+            `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="8" font-weight="700" fill="var(--ink)" text-anchor="middle"${dim}>${c}</text>`;
     }
     // Lớp hit trong suốt phủ toàn bộ 30 ngày — bấm được cả ô không có cột.
     // Render TRƯỚC bars để cột vẫn nhận hover/<title> của riêng nó.
+    // Ngày focus được tô nền accent-soft nhạt để thấy rõ kể cả khi không có cột.
     let dayHits = '';
     for (let i = 0; i < CHART_DAYS; i++) {
         const hx = padL + i * slot;
-        const hd = new Date(today.getTime() - (CHART_DAYS - 1 - i) * 86400000);
-        dayHits += `<rect class="bdi-dayhit" data-act="dash-day" data-i="${i}" x="${hx.toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}" fill="transparent"><title>${hd.getDate()}/${hd.getMonth() + 1}/${hd.getFullYear()} — bấm xem chi tiết</title></rect>`;
+        const hd = new Date(winEnd.getTime() - (CHART_DAYS - 1 - i) * DAY_MS);
+        const isF = i === focus;
+        dayHits += `<rect class="bdi-dayhit" data-act="dash-day" data-i="${i}" x="${hx.toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}" fill="${isF ? 'var(--accent-soft)' : 'transparent'}" opacity="${isF ? '0.55' : '1'}"><title>${fmtD(hd)} — bấm xem chi tiết</title></rect>`;
     }
     // Nhãn trục X: mỗi ~5 ngày + vạch dọc mờ để đối chiếu cột ↔ ngày
     let labels = '';
     const xLabel = (i) => {
-        const d = new Date(today.getTime() - (CHART_DAYS - 1 - i) * 86400000);
+        const d = new Date(winEnd.getTime() - (CHART_DAYS - 1 - i) * DAY_MS);
         const x = padL + i * slot + slot / 2;
         return { x, txt: `${d.getDate()}/${d.getMonth() + 1}` };
     };
@@ -380,8 +450,13 @@ async function renderChart() {
       labels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1" opacity="0.5"/>` +
         `<text x="${x.toFixed(1)}" y="${H - 4}" font-size="9" fill="var(--faint)" text-anchor="middle">${txt}</text>`; }
     box.innerHTML = `
-        <div class="flex items-baseline justify-between mb-1">
-            <span class="text-[11px] text-faint">${total} tài liệu / ${CHART_DAYS} ngày · cao nhất ${max}/ngày</span>
+        <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+            <span class="text-[11px] text-faint">${total} tài liệu · ${fmtD(winStart)} – ${fmtD(winEnd)} · cao nhất ${max}/ngày</span>
+            <div class="flex items-center gap-1.5">
+                <button type="button" data-act="dash-prev" ${canPrev ? '' : 'disabled'} class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-ink hover:border-line-strong transition disabled:opacity-40 disabled:cursor-not-allowed text-xs" title="Lùi 7 ngày"><i class="fa-solid fa-chevron-left text-[10px]"></i></button>
+                <button type="button" data-act="dash-cal" class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-accent hover:border-accent-line transition text-xs" title="Chọn ngày cụ thể"><i class="fa-regular fa-calendar"></i></button>
+                <button type="button" data-act="dash-next" ${canNext ? '' : 'disabled'} class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-ink hover:border-line-strong transition disabled:opacity-40 disabled:cursor-not-allowed text-xs" title="Tiến 7 ngày"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
+            </div>
         </div>
         <svg viewBox="0 0 ${W} ${H}" class="w-full" style="height:120px" role="img" aria-label="Biểu đồ đóng dấu 30 ngày">
             ${grid}
@@ -393,8 +468,8 @@ async function renderChart() {
 // Click vào cột ngày trên biểu đồ → ai upload bao nhiêu tài liệu ngày đó.
 // Dữ liệu lấy từ _dayActors đã gom sẵn lúc renderChart — không gọi RPC.
 function showDayDetail(i) {
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const d = new Date(today.getTime() - (CHART_DAYS - 1 - i) * 86400000);
+    const winEnd = _winEnd || dayMid(new Date());
+    const d = new Date(winEnd.getTime() - (CHART_DAYS - 1 - i) * DAY_MS);
     const dateLbl = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
     const slot = _dayActors?.[i];
     const entries = slot ? Object.entries(slot).sort((a, b) => b[1].count - a[1].count) : [];
@@ -457,6 +532,53 @@ function showDayDetail(i) {
         background: 'var(--panel)', color: 'var(--ink)', confirmButtonColor: 'var(--accent)', confirmButtonText: 'Đóng',
         didOpen: () => { document.getElementById('dash-day-copy')?.addEventListener('click', copyDayList); }
     });
+}
+
+// ‹ › : dịch cửa sổ 7 ngày/lần (chồng ~77% giữ ngữ cảnh, dễ đối chiếu
+// ngày cũ/mới không bị lẫn), kẹp trong biên data.
+const NAV_STEP_DAYS = 7;
+async function shiftWindow(dir) {
+    const bounds = await dataDayBounds();
+    const todayMid = dayMid(new Date());
+    const maxEnd = bounds ? bounds.max : todayMid;
+    const minStart = bounds ? bounds.min : todayMid;
+    const cur = _winEnd || maxEnd;
+    let next = new Date(cur.getTime() + dir * NAV_STEP_DAYS * DAY_MS);
+    const start = new Date(next.getTime() - (CHART_DAYS - 1) * DAY_MS);
+    if (start < minStart) next = new Date(minStart.getTime() + (CHART_DAYS - 1) * DAY_MS);
+    if (next > maxEnd) next = maxEnd;
+    if (next.getTime() === cur.getTime()) return; // đã chạm biên
+    _winEnd = next;
+    _winFocus = -1;
+    renderChart();
+}
+
+// 📅 : chọn ngày → cửa sổ 30 ngày căn ngày đó ở giữa + highlight cột.
+async function pickChartDate() {
+    const bounds = await dataDayBounds();
+    const todayMid = dayMid(new Date());
+    const maxEnd = bounds ? bounds.max : todayMid;
+    const minD = bounds ? bounds.min : maxEnd;
+    const { value } = await Swal.fire({
+        title: 'Chọn ngày xem biểu đồ',
+        input: 'date',
+        inputAttributes: { min: isoLocal(minD), max: isoLocal(maxEnd) },
+        inputValue: isoLocal(_winEnd || maxEnd),
+        background: 'var(--panel)', color: 'var(--ink)',
+        confirmButtonColor: 'var(--accent)', confirmButtonText: 'Xem', showCancelButton: true, cancelButtonText: 'Hủy'
+    });
+    if (!value) return;
+    const picked = dayMid(new Date(value + 'T00:00:00'));
+    // Căn picked ở index 14 (giữa cửa sổ 30 ngày): end = picked + 15 ngày
+    let end = new Date(picked.getTime() + (CHART_DAYS - 1 - 14) * DAY_MS);
+    if (end > maxEnd) end = maxEnd;
+    if (end.getTime() - (CHART_DAYS - 1) * DAY_MS < minD.getTime()) {
+        end = new Date(minD.getTime() + (CHART_DAYS - 1) * DAY_MS);
+    }
+    _winEnd = end;
+    const idx = CHART_DAYS - 1 - Math.floor((end - picked) / DAY_MS);
+    _winFocus = (idx >= 0 && idx < CHART_DAYS) ? idx : -1;
+    renderChart();
 }
 
 function renderSys() {
@@ -573,7 +695,7 @@ export function initDashboard(ctx) {
         _metrics = null; _added = []; _revoked = []; _batches = [];
         _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
         _errors = {}; _blockTs = {}; _latestBlock = null; _lastRefresh = 0;
-        _dayActors = null;
+        _dayActors = null; _winEnd = null; _winFocus = -1; _dayBounds = null;
     }
     if (!_listenerBound) {
         _listenerBound = true;
@@ -585,7 +707,14 @@ export function initDashboard(ctx) {
                 return;
             }
             const dayEl = e.target.closest && e.target.closest('#tab-dashboard [data-act="dash-day"]');
-            if (dayEl) showDayDetail(Number(dayEl.dataset.i));
+            if (dayEl) { showDayDetail(Number(dayEl.dataset.i)); return; }
+            const navEl = e.target.closest && e.target.closest('#tab-dashboard [data-act="dash-prev"], #tab-dashboard [data-act="dash-next"], #tab-dashboard [data-act="dash-cal"]');
+            if (navEl && !navEl.disabled) {
+                const a = navEl.dataset.act;
+                if (a === 'dash-prev') shiftWindow(-1);
+                else if (a === 'dash-next') shiftWindow(1);
+                else pickChartDate();
+            }
         });
         // Vào tab dashboard → refresh (throttle 30s lo chi phí RPC)
         document.addEventListener('bdi:tab', (e) => {
@@ -619,4 +748,5 @@ export function resetDashboard() {
     _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
     _errors = {}; _blockTs = {}; _latestBlock = null;
     _lastRefresh = 0; _inflight = null; _dayActors = null;
+    _winEnd = null; _winFocus = -1; _dayBounds = null;
 }

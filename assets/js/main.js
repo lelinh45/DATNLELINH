@@ -1,7 +1,7 @@
 import { UI } from './uiHandler.js?v=20261122';
 import { Web3Service } from './web3Service.js?v=20261122';
 import { ApiService } from './apiService.js?v=20261122';
-import { initDashboard } from './dashboard.js?v=20261222';
+import { initDashboard } from './dashboard.js?v=20261223';
 import { esc } from './sanitize.js?v=20261122';
 import { CONFIG } from './config.js?v=20261122';
 
