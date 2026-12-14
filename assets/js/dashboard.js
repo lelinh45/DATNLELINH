@@ -29,6 +29,7 @@ let _errors = {};          // src -> true
 let _blockTs = {};         // blockNumber -> unix ts (session)
 let _docTs = null;         // docId -> unix ts (persist localStorage)
 let _dayActors = null;     // [dayIndex] -> { addr -> {count, docIds[]} } — ai up ngày nào
+let _dayUnknown = null;    // [dayIndex] -> {count, docIds[]} — event thiếu uploader (v1/cũ)
 // Cửa sổ biểu đồ trượt 30 ngày: _winEnd = ngày cuối, _winFocus = cột highlight
 // sau khi chọn từ lịch, _dayBounds = {min,max} ngày có data sớm nhất/muộn nhất.
 let _winEnd = null;
@@ -344,8 +345,10 @@ async function renderChart() {
         return b != null ? _blockTs[b] : null;
     };
     // Gom uploader theo ngày NGAY trong vòng đếm — click cột xem "ai up" không tốn RPC thêm.
-    // DocumentAddedV2: uploader = args[7] (xem renderFeed).
+    // DocumentAddedV2: uploader = args[7] (xem renderFeed). Event cũ/thiếu
+    // uploader vẫn phải vào _dayUnknown để tổng popup khớp số trên cột.
     _dayActors = new Array(CHART_DAYS).fill(null);
+    _dayUnknown = new Array(CHART_DAYS).fill(null);
     // Fetch block timestamps cho event chưa cache (dedupe theo block)
     const missingBlocks = [...new Set(needResolve.map(ev => ev.blockNumber).filter(b => b != null && _blockTs[b] === undefined))];
     if (missingBlocks.length) await resolveBlockTs(missingBlocks);
@@ -363,11 +366,15 @@ async function renderChart() {
         if (i >= 0 && i < CHART_DAYS) {
             dayCount[i]++; total++;
             const up = String(ev.args?.[7] || '').toLowerCase();
+            const docId = ev.args?.[0];
             if (up) {
                 const slot = (_dayActors[i] ||= {})[up] ||= { count: 0, docIds: [] };
                 slot.count++;
-                const docId = ev.args?.[0];
                 if (docId) slot.docIds.push(String(docId)); // không cap — popup cần full list để copy
+            } else {
+                const u = (_dayUnknown[i] ||= { count: 0, docIds: [] });
+                u.count++;
+                if (docId) u.docIds.push(String(docId));
             }
         }
     }
@@ -513,7 +520,10 @@ function showDayDetail(i) {
     const d = new Date(winEnd.getTime() - (CHART_DAYS - 1 - i) * DAY_MS);
     const dateLbl = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
     const slot = _dayActors?.[i];
-    const entries = slot ? Object.entries(slot).sort((a, b) => b[1].count - a[1].count) : [];
+    const entries = slot ? Object.entries(slot) : [];
+    const unk = _dayUnknown?.[i];
+    if (unk && unk.count) entries.push(['__unknown__', unk]); // event thiếu uploader — vẫn tính vào tổng
+    entries.sort((a, b) => b[1].count - a[1].count);
     if (!entries.length) {
         return Swal.fire({
             title: `NGÀY ${dateLbl}`, icon: 'info',
@@ -533,7 +543,9 @@ function showDayDetail(i) {
     })();
     const CHIP_MAX = 12; // chip/file mỗi ví — phần còn lại gom "+N file khác", full list copy được
     const rows = entries.map(([addr, v]) => {
-        const nameHtml = window.getWalletName ? window.getWalletName(addr) : esc(shortAddr(addr));
+        const nameHtml = addr === '__unknown__'
+            ? '<span class="text-faint italic text-xs">Không rõ ví upload (event cũ/thiếu metadata)</span>'
+            : (window.getWalletName ? window.getWalletName(addr) : esc(shortAddr(addr)));
         const ids = v.docIds.slice(0, CHIP_MAX).map(id => {
             const fn = nameOf(id);
             const label = fn || shortId(id);
@@ -553,7 +565,7 @@ function showDayDetail(i) {
     const copyDayList = async () => {
         const lines = [];
         for (const [addr, v] of entries) {
-            const wname = shortAddr(addr); // getWalletName trả HTML — clipboard cần text thuần
+            const wname = addr === '__unknown__' ? 'Không rõ ví' : shortAddr(addr); // getWalletName trả HTML — clipboard cần text thuần
             for (const id of v.docIds) {
                 const fn = nameOf(id);
                 lines.push(`${fn ? fn + ' — ' : ''}${id} — ${wname}`);
@@ -789,7 +801,7 @@ export function initDashboard(ctx) {
         _metrics = null; _added = []; _revoked = []; _batches = [];
         _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
         _errors = {}; _blockTs = {}; _latestBlock = null; _lastRefresh = 0;
-        _dayActors = null; _winEnd = null; _winFocus = -1; _dayBounds = null;
+        _dayActors = null; _dayUnknown = null; _winEnd = null; _winFocus = -1; _dayBounds = null;
     }
     if (!_listenerBound) {
         _listenerBound = true;
@@ -841,6 +853,6 @@ export function resetDashboard() {
     _metrics = null; _added = []; _revoked = []; _batches = [];
     _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
     _errors = {}; _blockTs = {}; _latestBlock = null;
-    _lastRefresh = 0; _inflight = null; _dayActors = null;
+    _lastRefresh = 0; _inflight = null; _dayActors = null; _dayUnknown = null;
     _winEnd = null; _winFocus = -1; _dayBounds = null;
 }
