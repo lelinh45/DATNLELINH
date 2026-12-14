@@ -316,7 +316,7 @@ async function renderChart() {
                 const slot = (_dayActors[i] ||= {})[up] ||= { count: 0, docIds: [] };
                 slot.count++;
                 const docId = ev.args?.[0];
-                if (docId && slot.docIds.length < 15) slot.docIds.push(String(docId));
+                if (docId) slot.docIds.push(String(docId)); // không cap — popup cần full list để copy
             }
         }
     }
@@ -406,11 +406,25 @@ function showDayDetail(i) {
         });
     }
     const totalDay = entries.reduce((s, [, v]) => s + v.count, 0);
+    // docId → tên file thật từ MongoDB batches (fallback: chính docId).
+    // Chain không lưu tên file nên phải mượn metadata off-chain đã load sẵn.
+    const nameOf = (() => {
+        const m = {};
+        for (const b of _batches || []) for (const f of (b.files || [])) {
+            if (f.docId && f.fileName) m[f.docId] = f.fileName;
+        }
+        return (id) => m[id] || null;
+    })();
+    const CHIP_MAX = 12; // chip/file mỗi ví — phần còn lại gom "+N file khác", full list copy được
     const rows = entries.map(([addr, v]) => {
         const nameHtml = window.getWalletName ? window.getWalletName(addr) : esc(shortAddr(addr));
-        const ids = v.docIds.slice(0, 8).map(id =>
-            `<span class="inline-block font-mono text-[10px] bg-sunken border border-line rounded px-1.5 py-0.5 mr-1 mb-1" title="${esc(id)}">${esc(shortId(id))}</span>`).join('');
-        const more = v.docIds.length > 8 ? `<span class="text-[10px] text-faint">+${v.docIds.length - 8} khác</span>` : '';
+        const ids = v.docIds.slice(0, CHIP_MAX).map(id => {
+            const fn = nameOf(id);
+            const label = fn || shortId(id);
+            const tip = fn ? `${fn} — ${id}` : id;
+            return `<span class="inline-block text-[10px] bg-sunken border border-line rounded px-1.5 py-0.5 mr-1 mb-1 max-w-[180px] truncate align-middle" title="${esc(tip)}">${esc(label.length > 26 ? label.slice(0, 26) + '…' : label)}</span>`;
+        }).join('');
+        const more = v.count > CHIP_MAX ? `<span class="text-[10px] text-faint">+${v.count - CHIP_MAX} file khác</span>` : '';
         return `<div class="flex items-start gap-3 py-2 border-b border-line last:border-0">
             <div class="flex-1 min-w-0">
                 <div class="text-sm text-ink">${nameHtml}</div>
@@ -419,10 +433,29 @@ function showDayDetail(i) {
             <span class="badge badge-accent shrink-0">${v.count} file</span>
         </div>`;
     }).join('');
+    // Copy toàn bộ danh sách file của ngày (mọi ví) — phục vụ ngày upload hàng trăm file
+    const copyDayList = async () => {
+        const lines = [];
+        for (const [addr, v] of entries) {
+            const wname = shortAddr(addr); // getWalletName trả HTML — clipboard cần text thuần
+            for (const id of v.docIds) {
+                const fn = nameOf(id);
+                lines.push(`${fn ? fn + ' — ' : ''}${id} — ${wname}`);
+            }
+        }
+        try {
+            await navigator.clipboard.writeText(`Đóng dấu ngày ${dateLbl} — ${totalDay} tài liệu\n\n` + lines.join('\n'));
+            const btn = document.getElementById('dash-day-copy');
+            if (btn) { btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i>Đã copy'; setTimeout(() => btn.innerHTML = '<i class="fa-regular fa-copy mr-1"></i>Sao chép danh sách', 2000); }
+        } catch { /* clipboard bị chặn — bỏ qua êm */ }
+    };
     Swal.fire({
-        title: `ĐÓNG DẤU NGÀY ${dateLbl}`, icon: 'info', width: 'min(560px, 92vw)',
-        html: `<p class="text-xs text-faint mb-2 text-left">${totalDay} tài liệu được đóng dấu — ${entries.length} ví tham gia</p><div class="text-left max-h-[50vh] overflow-y-auto custom-scrollbar">${rows}</div>`,
-        background: 'var(--panel)', color: 'var(--ink)', confirmButtonColor: 'var(--accent)', confirmButtonText: 'Đóng'
+        title: `ĐÓNG DẤU NGÀY ${dateLbl}`, icon: 'info', width: 'min(620px, 92vw)',
+        html: `<p class="text-xs text-faint mb-2 text-left">${totalDay} tài liệu được đóng dấu — ${entries.length} ví tham gia</p>
+            <div class="text-left max-h-[50vh] overflow-y-auto custom-scrollbar">${rows}</div>
+            <button type="button" id="dash-day-copy" class="mt-3 w-full text-xs font-bold text-accent bg-accent-soft hover:bg-accent-soft border border-accent-line rounded-lg py-2 transition"><i class="fa-regular fa-copy mr-1"></i>Sao chép danh sách (${totalDay} file)</button>`,
+        background: 'var(--panel)', color: 'var(--ink)', confirmButtonColor: 'var(--accent)', confirmButtonText: 'Đóng',
+        didOpen: () => { document.getElementById('dash-day-copy')?.addEventListener('click', copyDayList); }
     });
 }
 
