@@ -455,7 +455,7 @@ async function renderChart() {
             <span class="text-[11px] text-faint">${total} tài liệu · ${fmtD(winStart)} – ${fmtD(winEnd)} · cao nhất ${max}/ngày</span>
             <button type="button" data-act="dash-cal" class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-accent hover:border-accent-line transition text-xs shrink-0" title="Chọn ngày cụ thể"><i class="fa-regular fa-calendar"></i></button>
         </div>
-        <div class="relative">
+        <div class="relative" id="dash-chart-stage">
         <svg viewBox="0 0 ${W} ${H}" class="w-full" style="height:120px" role="img" aria-label="Biểu đồ đóng dấu 30 ngày">
             ${grid}
             <line x1="${padL}" y1="${padT + plotH}" x2="${W - 4}" y2="${padT + plotH}" stroke="var(--line-strong)" stroke-width="1"/>
@@ -464,6 +464,46 @@ async function renderChart() {
         ${navBtn('dash-prev', 'fa-chevron-left', !canPrev, 'Lùi 7 ngày')}
         ${navBtn('dash-next', 'fa-chevron-right', !canNext, 'Tiến 7 ngày')}
         </div>`;
+    bindChartDrag();
+}
+
+// Kéo chuột ngang trên biểu đồ = lướt ngày (như vuốt carousel):
+// kéo trực quan theo px, thả ra snap về số ngày nguyên gần nhất rồi render lại.
+// 1 ngày ≈ clientWidth/30 px. Bỏ qua khi bắt đầu từ nút/mũi tên/link.
+function bindChartDrag() {
+    const stage = document.getElementById('dash-chart-stage');
+    if (!stage || stage._dragBound) return;
+    stage._dragBound = true;
+    let startX = null, dx = 0;
+    const svg = () => stage.querySelector('svg');
+    stage.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || e.target.closest('button, a')) return;
+        startX = e.clientX; dx = 0;
+        try { stage.setPointerCapture(e.pointerId); } catch {}
+        stage.classList.add('dragging');
+    });
+    stage.addEventListener('pointermove', (e) => {
+        if (startX === null) return;
+        dx = e.clientX - startX;
+        const s = svg(); if (s) s.style.transform = `translateX(${dx}px)`;
+    });
+    const end = () => {
+        if (startX === null) return;
+        const w = stage.clientWidth || 1;
+        const moved = Math.abs(dx);
+        const days = Math.round(-dx / (w / CHART_DAYS));
+        startX = null; dx = 0;
+        stage.classList.remove('dragging');
+        const s = svg(); if (s) s.style.transform = '';
+        // Kéo thật (>4px) → chặn click bubble để không bật popup "ai upload"
+        // của ngày tình cờ nằm dưới điểm thả chuột.
+        if (moved > 4) {
+            stage.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+        }
+        if (days !== 0) shiftWindowDays(days);
+    };
+    stage.addEventListener('pointerup', end);
+    stage.addEventListener('pointercancel', end);
 }
 
 // Click vào cột ngày trên biểu đồ → ai upload bao nhiêu tài liệu ngày đó.
@@ -535,16 +575,17 @@ function showDayDetail(i) {
     });
 }
 
-// ‹ › : dịch cửa sổ 7 ngày/lần (chồng ~77% giữ ngữ cảnh, dễ đối chiếu
-// ngày cũ/mới không bị lẫn), kẹp trong biên data.
+// Dịch cửa sổ N ngày (dương = tiến tới ngày mới hơn), kẹp trong biên data.
+// ‹ › dùng NAV_STEP_DAYS=7; kéo chuột truyền số ngày tự do.
 const NAV_STEP_DAYS = 7;
-async function shiftWindow(dir) {
+async function shiftWindowDays(n) {
+    if (!n) return;
     const bounds = await dataDayBounds();
     const todayMid = dayMid(new Date());
     const maxEnd = bounds ? bounds.max : todayMid;
     const minStart = bounds ? bounds.min : todayMid;
     const cur = _winEnd || maxEnd;
-    let next = new Date(cur.getTime() + dir * NAV_STEP_DAYS * DAY_MS);
+    let next = new Date(cur.getTime() + n * DAY_MS);
     const start = new Date(next.getTime() - (CHART_DAYS - 1) * DAY_MS);
     if (start < minStart) next = new Date(minStart.getTime() + (CHART_DAYS - 1) * DAY_MS);
     if (next > maxEnd) next = maxEnd;
@@ -571,31 +612,28 @@ function applyChartDate(picked) {
     renderChart();
 }
 
-// 📅 : lịch dạng ô vuông thật — lưới 30/31 ngày, header có ‹ › đổi tháng
-// và « » nhảy năm; ngày ngoài biên data bị disable.
+// 📅 : lịch compact — 2 dropdown Tháng/Năm + lưới ngày; ngày ngoài biên
+// data bị disable.
 async function showChartCalendar() {
     const bounds = await dataDayBounds();
     const todayMid = dayMid(new Date());
     const maxEnd = bounds ? bounds.max : todayMid;
     const minD = bounds ? bounds.min : maxEnd;
-    const minMonth = minD.getFullYear() * 12 + minD.getMonth();
-    const maxMonth = maxEnd.getFullYear() * 12 + maxEnd.getMonth();
     let viewY = (_winEnd || maxEnd).getFullYear();
     let viewM = (_winEnd || maxEnd).getMonth();
     let picked = _winEnd || maxEnd;
     const WD = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     const tMid = dayMid(new Date());
+    const MONTHS = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'];
 
     const renderGrid = () => {
         const grid = document.getElementById('cal-grid');
-        const label = document.getElementById('cal-label');
-        if (!grid || !label) return;
-        label.textContent = `Tháng ${viewM + 1} năm ${viewY}`;
+        if (!grid) return;
         const first = new Date(viewY, viewM, 1);
         const lead = (first.getDay() + 6) % 7; // T2=0 … CN=6
         const daysIn = new Date(viewY, viewM + 1, 0).getDate();
         const selT = picked.getTime();
-        let html = WD.map(w => `<span class="text-center text-[9px] font-bold text-faint py-0.5">${w}</span>`).join('');
+        let html = WD.map(w => `<span class="text-center text-[8px] font-bold text-faint py-0.5">${w}</span>`).join('');
         for (let i = 0; i < lead; i++) html += '<span></span>';
         for (let d = 1; d <= daysIn; d++) {
             const dt = new Date(viewY, viewM, d);
@@ -606,25 +644,18 @@ async function showChartCalendar() {
                 class="cal-day ${isSel ? 'cal-sel' : ''} ${isToday && !isSel ? 'cal-today' : ''} ${out ? 'opacity-30' : ''}">${d}</button>`;
         }
         grid.innerHTML = html;
-        // Trạng thái nút nav tháng/năm theo biên data
-        const mi = viewY * 12 + viewM;
-        const setDis = (id, dis) => { const b = document.getElementById(id); if (b) b.disabled = dis; };
-        setDis('cal-prev-m', mi - 1 < minMonth); setDis('cal-next-m', mi + 1 > maxMonth);
-        setDis('cal-prev-y', viewY * 12 < minMonth); setDis('cal-next-y', (viewY + 1) * 12 + 11 > maxMonth);
     };
 
     const { isConfirmed } = await Swal.fire({
-        title: 'CHỌN NGÀY XEM BIỂU ĐỒ',
-        width: 'min(340px, 92vw)',
+        title: 'CHỌN NGÀY',
+        width: 'min(300px, 92vw)',
         html: `<div class="text-left">
-            <div class="flex items-center justify-between gap-1 mb-2">
-                <button type="button" id="cal-prev-y" class="cal-nav" title="Năm trước">«</button>
-                <button type="button" id="cal-prev-m" class="cal-nav" title="Tháng trước">‹</button>
-                <span id="cal-label" class="text-sm font-bold text-ink flex-1 text-center"></span>
-                <button type="button" id="cal-next-m" class="cal-nav" title="Tháng sau">›</button>
-                <button type="button" id="cal-next-y" class="cal-nav" title="Năm sau">»</button>
+            <div class="flex gap-1.5 mb-2">
+                <select id="cal-sel-m" class="cal-sel">${MONTHS.map((m, i) => `<option value="${i}" ${i === viewM ? 'selected' : ''}>${m}</option>`).join('')}</select>
+                <select id="cal-sel-y" class="cal-sel">${Array.from({ length: maxEnd.getFullYear() - minD.getFullYear() + 1 }, (_, i) => minD.getFullYear() + i)
+                    .map(y => `<option value="${y}" ${y === viewY ? 'selected' : ''}>${y}</option>`).join('')}</select>
             </div>
-            <div id="cal-grid" class="grid grid-cols-7 gap-1"></div>
+            <div id="cal-grid" class="grid grid-cols-7 gap-0.5"></div>
         </div>`,
         showCancelButton: true, confirmButtonText: 'Xem ngày này', cancelButtonText: 'Hủy',
         background: 'var(--panel)', color: 'var(--ink)', confirmButtonColor: 'var(--accent)',
@@ -636,10 +667,8 @@ async function showChartCalendar() {
                 picked = new Date(Number(b.dataset.calDay));
                 renderGrid();
             });
-            document.getElementById('cal-prev-m')?.addEventListener('click', () => { viewM--; if (viewM < 0) { viewM = 11; viewY--; } renderGrid(); });
-            document.getElementById('cal-next-m')?.addEventListener('click', () => { viewM++; if (viewM > 11) { viewM = 0; viewY++; } renderGrid(); });
-            document.getElementById('cal-prev-y')?.addEventListener('click', () => { viewY--; renderGrid(); });
-            document.getElementById('cal-next-y')?.addEventListener('click', () => { viewY++; renderGrid(); });
+            document.getElementById('cal-sel-m')?.addEventListener('change', (e) => { viewM = Number(e.target.value); renderGrid(); });
+            document.getElementById('cal-sel-y')?.addEventListener('change', (e) => { viewY = Number(e.target.value); renderGrid(); });
             renderGrid();
         }
     });
@@ -776,8 +805,8 @@ export function initDashboard(ctx) {
             const navEl = e.target.closest && e.target.closest('#tab-dashboard [data-act="dash-prev"], #tab-dashboard [data-act="dash-next"], #tab-dashboard [data-act="dash-cal"]');
             if (navEl && !navEl.disabled) {
                 const a = navEl.dataset.act;
-                if (a === 'dash-prev') shiftWindow(-1);
-                else if (a === 'dash-next') shiftWindow(1);
+                if (a === 'dash-prev') shiftWindowDays(-NAV_STEP_DAYS);
+                else if (a === 'dash-next') shiftWindowDays(NAV_STEP_DAYS);
                 else showChartCalendar();
             }
         });

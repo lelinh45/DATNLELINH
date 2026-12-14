@@ -553,23 +553,27 @@ tr.bdi-clickable { cursor: pointer; }
 #revoked-table-body tr.bdi-clickable:hover { background-color: var(--err-hover); }
 /* Ô tương tác trong dòng (checkbox, nút, link, ô đã có data-act) giữ hành vi riêng */
 
-/* Lịch chọn ngày trên dashboard (popup Swal) */
-.cal-nav {
-    width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
-    border: 1px solid var(--line); background: var(--sunken); color: var(--muted);
-    font-size: 13px; line-height: 1; transition: all .12s ease;
+/* Lịch chọn ngày trên dashboard (popup Swal) — compact + dropdown tháng/năm */
+.cal-sel {
+    flex: 1; min-width: 0; padding: 4px 6px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--sunken); color: var(--soft);
+    font-size: 11px; font-weight: 600; cursor: pointer;
 }
-.cal-nav:hover:not(:disabled) { color: var(--ink); border-color: var(--line-strong); }
-.cal-nav:disabled { opacity: .35; cursor: not-allowed; }
+.cal-sel:focus { outline: none; border-color: var(--accent-line); }
 .cal-day {
-    aspect-ratio: 1; border-radius: 8px; font-size: 11px; font-weight: 600;
+    aspect-ratio: 1; border-radius: 6px; font-size: 10px; font-weight: 600;
     color: var(--soft); background: transparent; transition: all .1s ease;
-    display: flex; align-items: center; justify-content: center;
+    display: flex; align-items: center; justify-content: center; padding: 0;
 }
 .cal-day:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .cal-day:disabled { cursor: not-allowed; }
 .cal-day.cal-today { border: 1px solid var(--accent-line); color: var(--accent); }
 .cal-day.cal-sel { background: var(--accent); color: var(--accent-ink); border: none; }
+
+/* Kéo chuột lướt ngày trên biểu đồ dashboard */
+#dash-chart-stage { cursor: grab; touch-action: pan-y; user-select: none; }
+#dash-chart-stage.dragging { cursor: grabbing; }
+#dash-chart-stage svg { will-change: transform; }
 
 /* ---------- Accent picker dots ---------- */
 
