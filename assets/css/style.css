@@ -446,9 +446,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
     animation: bdi-shimmer 1.2s linear infinite;
 }
 
-/* ---------- Login: nền blob màu + card kính nổi ---------- */
-
-#login-screen { position: relative; }
+/* Login: nền blob màu + card kính nổi.
+   KHÔNG đặt position ở đây — #login-screen đã là fixed inset-0 (Tailwind),
+   fixed tự tạo containing block cho blob absolute bên dưới. */
 #login-screen::before,
 #login-screen::after {
     content: ''; position: absolute; border-radius: 50%;
