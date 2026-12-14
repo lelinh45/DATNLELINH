@@ -155,6 +155,19 @@ test('chat: admin reply vào đúng hội thoại user, unread reset sau khi use
     assert.equal(c2.lastFrom, 'admin');
 });
 
+test('chat: admin không truyền wallet/toWallet → chat như user vào hội thoại của mình', async () => {
+    const tAdmin = await loginAs(walletAdmin);
+    // Widget admin gọi không kèm wallet — trước đây bị 400 "Admin cần tham số wallet"
+    const res = await fetch(`${baseUrl}/api/chat/messages`, { headers: hdr(tAdmin) });
+    assert.equal(res.status, 200);
+    const send = await fetch(`${baseUrl}/api/chat/messages`, {
+        method: 'POST', headers: hdr(tAdmin), body: JSON.stringify({ text: 'Admin tự chat thử' })
+    });
+    assert.equal(send.status, 200);
+    const mine = await (await fetch(`${baseUrl}/api/chat/messages`, { headers: hdr(tAdmin) })).json();
+    assert.ok(mine.messages.some(m => m.text === 'Admin tự chat thử' && m.from === 'user'));
+});
+
 test('chat: validate input — text trống, toWallet sai, quá dài bị cắt', async () => {
     const tUser = await loginAs(walletUser);
     const tAdmin = await loginAs(walletAdmin);

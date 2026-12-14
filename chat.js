@@ -25,14 +25,16 @@ export function createChat({ messageModel, requireAuth, getRoleRank }) {
     router.get('/messages', async (req, res) => {
         try {
             const admin = await isAdmin(req);
+            const param = String(req.query.wallet || '').toLowerCase();
             let wallet;
-            if (admin) {
-                wallet = String(req.query.wallet || '').toLowerCase();
-                if (!ADDR_RE.test(wallet)) {
-                    return res.status(400).json({ success: false, message: 'Admin cần tham số wallet' });
+            if (admin && param) {
+                // Chỉ admin được xem hội thoại của ví khác
+                if (!ADDR_RE.test(param)) {
+                    return res.status(400).json({ success: false, message: 'Tham số wallet không hợp lệ' });
                 }
+                wallet = param;
             } else {
-                wallet = req.user.address; // bỏ qua wallet param — user chỉ thấy của mình
+                wallet = req.user.address; // user (hoặc admin không chỉ định) → của chính mình
             }
             const after = Number(req.query.after) || 0;
             const q = { wallet };
@@ -87,14 +89,17 @@ export function createChat({ messageModel, requireAuth, getRoleRank }) {
             const text = String(req.body?.text || '').trim().slice(0, MAX_LEN);
             if (!text) return res.status(400).json({ success: false, message: 'Tin nhắn trống' });
             const admin = await isAdmin(req);
+            const to = String(req.body?.toWallet || '').toLowerCase();
             let wallet, from;
-            if (admin) {
-                wallet = String(req.body?.toWallet || '').toLowerCase();
-                if (!ADDR_RE.test(wallet)) {
-                    return res.status(400).json({ success: false, message: 'Admin cần toWallet hợp lệ' });
+            if (to) {
+                // Admin reply vào hội thoại của user chỉ định
+                if (!admin || !ADDR_RE.test(to)) {
+                    return res.status(400).json({ success: false, message: 'toWallet không hợp lệ' });
                 }
+                wallet = to;
                 from = 'admin';
             } else {
+                // Không chỉ định → gửi với tư cách user vào hội thoại của chính mình
                 wallet = req.user.address;
                 from = 'user';
             }
