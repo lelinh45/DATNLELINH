@@ -13,13 +13,27 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 function token() { return sessionStorage.getItem('bdi_jwt') || ''; }
 function myAddr() { return (sessionStorage.getItem('bdi_addr') || '').toLowerCase(); }
 
+// JWT còn hạn? — FAB chỉ hiện sau khi user đăng nhập ví thành công
+function tokenValid() {
+    const t = token();
+    if (!t) return false;
+    try {
+        const p = JSON.parse(atob(t.split('.')[1]));
+        return p.exp * 1000 > Date.now();
+    } catch { return false; }
+}
+
 async function api(path, opts = {}) {
     const res = await fetch(`${CONFIG.API_BASE}${path}`, {
         ...opts,
         headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}), ...(opts.headers || {}) }
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+    if (!res.ok) {
+        const err = new Error(data.message || `HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+    }
     return data;
 }
 
@@ -68,6 +82,18 @@ export function initChatWidget() {
     const dot = document.getElementById('chat-dot');
 
     let open = false, lastAt = 0, msgs = [], pollTimer = null, sending = false;
+    let fabVisible = false;
+
+    // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn). Kiểm tra mỗi 2s —
+    // đăng nhập/đăng xuất xảy ra trong cùng tab nên event 'storage' không bắn.
+    fab.style.display = 'none';
+    setInterval(() => {
+        const ok = tokenValid();
+        if (ok === fabVisible) return;
+        fabVisible = ok;
+        fab.style.display = ok ? 'flex' : 'none';
+        if (!ok) { msgs = []; lastAt = 0; closePanel(); }
+    }, 2000);
 
     const scrollDown = () => { body.scrollTop = body.scrollHeight; };
 
@@ -84,20 +110,18 @@ export function initChatWidget() {
     };
 
     const refresh = async (full = false) => {
-        if (!token()) { setAuthUI(false); return; }
+        if (!tokenValid()) { setAuthUI(false); return; }
         try {
             const list = await api(`/chat/messages${full || !lastAt ? '' : `?after=${lastAt}`}`);
-            if (full) { msgs = list; }
-            else {
-                // gộp tin mới, tránh trùng khi đồng hồ server trùng ms
-                const seen = new Set(msgs.map(m => m.id));
-                msgs = msgs.concat(list.filter(m => !seen.has(m.id)));
-            }
+            if (full) { msgs = []; }
+            const seen = new Set(msgs.map(m => m.id));
+            msgs = msgs.concat(list.filter(m => !seen.has(m.id)));
             if (list.length) lastAt = Math.max(...list.map(m => Number(m.at) || 0), lastAt);
             renderMsgs();
             setAuthUI(true);
         } catch (e) {
-            if (/401|Token|xác thực/i.test(e.message)) setAuthUI(false);
+            console.error('[chat]', e);
+            if (e.status === 401 || e.status === 403 || !tokenValid()) setAuthUI(false);
             else statusEl.textContent = 'Lỗi kết nối — thử lại sau';
         }
     };
