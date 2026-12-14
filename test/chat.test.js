@@ -9,6 +9,7 @@ const JWT_SECRET = 'test-secret-chat';
 const walletAdmin = ethers.Wallet.createRandom();
 const walletUser = ethers.Wallet.createRandom();
 const walletOther = ethers.Wallet.createRandom();
+const walletManager = ethers.Wallet.createRandom();
 
 // DB giả lập SupportMessage qua mảng — đủ các method chat.js dùng
 const store = [];
@@ -62,6 +63,7 @@ const fakeMessageModel = {
 
 const walletDb = new Map([
     [walletAdmin.address.toLowerCase(), { role: 'ADMIN', status: 'ACTIVE', roleGranted: true }],
+    [walletManager.address.toLowerCase(), { role: 'QUẢN LÝ', status: 'ACTIVE', roleGranted: true }],
     [walletUser.address.toLowerCase(), { role: 'NHẬP LIỆU', status: 'ACTIVE', roleGranted: true }],
     [walletOther.address.toLowerCase(), { role: 'NHẬP LIỆU', status: 'ACTIVE', roleGranted: true }],
 ]);
@@ -181,4 +183,27 @@ test('chat: validate input — text trống, toWallet sai, quá dài bị cắt'
     const long = await fetch(`${baseUrl}/api/chat/messages`, { method: 'POST', headers: hdr(tUser), body: JSON.stringify({ text: 'x'.repeat(3000) }) });
     const longBody = await long.json();
     assert.equal(longBody.message.text.length, 2000);
+});
+
+test('chat: QUẢN LÝ (rank 2) cũng xem/reply được hội thoại như admin', async () => {
+    const tManager = await loginAs(walletManager);
+    const tUser = await loginAs(walletUser);
+
+    // Manager xem được danh sách hội thoại (trước đây chỉ ADMIN)
+    const convos = await fetch(`${baseUrl}/api/chat/conversations`, { headers: hdr(tManager) });
+    assert.equal(convos.status, 200);
+
+    // Manager reply vào hội thoại của user
+    const reply = await fetch(`${baseUrl}/api/chat/messages`, {
+        method: 'POST', headers: hdr(tManager),
+        body: JSON.stringify({ text: 'Quản lý trả lời đây', toWallet: walletUser.address })
+    });
+    assert.equal(reply.status, 200);
+    const rb = await reply.json();
+    assert.equal(rb.message.from, 'admin');
+    assert.equal(rb.message.wallet ?? rb.message, rb.message);
+
+    // User đọc được tin manager reply
+    const view = await (await fetch(`${baseUrl}/api/chat/messages`, { headers: hdr(tUser) })).json();
+    assert.ok(view.messages.some(m => m.text === 'Quản lý trả lời đây' && m.from === 'admin'));
 });

@@ -3530,7 +3530,7 @@ async function loadSupport() {
     const gate = document.getElementById('support-gate');
     const main = document.getElementById('support-main');
     if (pendingGateActive) return;
-    if (!window.__isAdminWallet) {
+    if (!window.__isAdminWallet && (window.__bdiRank ?? 0) < 2) {
         gate?.classList.remove('hidden');
         main?.classList.add('hidden');
         return;

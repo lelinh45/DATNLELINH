@@ -3,8 +3,8 @@ import express from 'express';
 // Chat hỗ trợ 2 chiều user ↔ admin.
 // - Mọi route đều qua requireAuth (JWT ví đã đăng nhập).
 // - User chỉ đọc/ghi hội thoại của chính mình (wallet = req.user.address).
-// - Admin (rank 3) đọc được hội thoại của mọi ví qua ?wallet= và reply
-//   bằng POST { text, toWallet }.
+// - Nhân sự hỗ trợ (QUẢN LÝ rank 2 / ADMIN rank 3) đọc được hội thoại của mọi
+//   ví qua ?wallet= và reply bằng POST { text, toWallet }.
 // messageModel: mongoose model SupportMessage; getRoleRank: async (addr) => 0..3
 const ADDR_RE = /^0x[a-f0-9]{40}$/;
 const MAX_LEN = 2000;
@@ -14,8 +14,9 @@ export function createChat({ messageModel, requireAuth, getRoleRank, onUserMessa
     router.use(requireAuth);
 
     const isAdmin = async (req) => {
-        if (req.user.roleRank === 3) return true;
-        try { return (await getRoleRank(req.user.address)) === 3; }
+        const r = req.user.roleRank;
+        if (r >= 2) return true;
+        try { return (await getRoleRank(req.user.address)) >= 2; }
         catch { return false; }
     };
 
@@ -55,7 +56,7 @@ export function createChat({ messageModel, requireAuth, getRoleRank, onUserMessa
     router.get('/conversations', async (req, res) => {
         try {
             if (!(await isAdmin(req))) {
-                return res.status(403).json({ success: false, message: 'Chỉ quản trị viên mới xem danh sách hội thoại' });
+                return res.status(403).json({ success: false, message: 'Chỉ quản trị viên / quản lý mới xem danh sách hội thoại' });
             }
             const convos = await messageModel.aggregate([
                 { $sort: { createdAt: -1 } },
