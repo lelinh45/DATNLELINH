@@ -1,6 +1,6 @@
 import { UI } from './uiHandler.js?v=20261122';
 import { Web3Service } from './web3Service.js?v=20261122';
-import { ApiService } from './apiService.js?v=20261122';
+import { ApiService } from './apiService.js?v=20261227';
 import { initDashboard } from './dashboard.js?v=20261227';
 import { esc } from './sanitize.js?v=20261122';
 import { CONFIG } from './config.js?v=20261122';
@@ -779,7 +779,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 1000);
     }
 
-    const menus = ['upload', 'verify', 'history', 'revoked', 'roles', 'apikeys', 'rpc', 'settings'];
+    const menus = ['upload', 'verify', 'history', 'revoked', 'roles', 'apikeys', 'support', 'rpc', 'settings'];
     menus.forEach(menu => {
         const menuBtn = document.getElementById(`nav-${menu}`) || document.getElementById(`menu-${menu}`);
         if (menuBtn) {
@@ -790,6 +790,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (menu === 'revoked') loadRevokedHistory();
                 if (menu === 'rpc') loadRpcConfig();
                 if (menu === 'apikeys') loadAPIKeys();
+                if (menu === 'support') loadSupport();
                 if (menu === 'roles' && typeof window.loadWalletRoles === 'function') window.loadWalletRoles();
             });
         }
@@ -3445,6 +3446,125 @@ async function loadRevokedHistory(onScan, opts = {}) {
         tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-10 text-center text-err">Lỗi kết nối RPC.</td></tr>'; 
     }
 }
+// =====================================================================
+// HỖ TRỢ TRỰC TUYẾN — admin trả lời chat của user (widget nổi)
+// =====================================================================
+let _supWallet = null;   // ví user đang mở hội thoại
+let _supMsgs = [];
+let _supTimer = null;
+
+const _supTabVisible = () => {
+    const t = document.getElementById('tab-support');
+    return t && !t.classList.contains('hidden');
+};
+
+function _supRenderConvs(convos) {
+    const list = document.getElementById('support-conv-list');
+    if (!list) return;
+    if (!convos.length) {
+        list.innerHTML = '<div class="p-4 text-center text-xs text-faint">Chưa có hội thoại nào</div>';
+        return;
+    }
+    list.innerHTML = convos.map(c => {
+        const name = window.getWalletName ? window.getWalletName(c.wallet) : esc(`${c.wallet.substring(0, 6)}...${c.wallet.substring(38)}`);
+        const preview = esc(String(c.lastText || '').slice(0, 40));
+        const badge = c.unread ? `<span class="ml-1 bg-err text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 px-1 inline-flex items-center justify-center">${c.unread}</span>` : '';
+        return `<button type="button" data-sup-wallet="${esc(c.wallet)}" class="w-full text-left px-3 py-2.5 border-b border-line hover:bg-hover ${c.wallet === _supWallet ? 'bg-accent-soft' : ''}">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-ink truncate">${name}</span>${badge}
+            </div>
+            <div class="text-[10px] text-faint truncate mt-0.5">${c.lastFrom === 'admin' ? 'Bạn: ' : ''}${preview}</div>
+        </button>`;
+    }).join('');
+    list.querySelectorAll('[data-sup-wallet]').forEach(b => b.addEventListener('click', () => openSupportChat(b.dataset.supWallet)));
+}
+
+function _supRenderMsgs() {
+    const body = document.getElementById('support-chat-body');
+    if (!body) return;
+    if (!_supMsgs.length) {
+        body.innerHTML = '<div class="chat-empty m-auto">Chưa có tin nhắn</div>';
+        return;
+    }
+    body.innerHTML = _supMsgs.map(m => `
+        <div class="chat-msg ${m.from === 'admin' ? 'me' : 'them'}">
+            <div class="chat-bubble">${esc(m.text)}<span class="chat-time">${new Date(Number(m.at)).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${m.from === 'admin' ? (m.read ? ' · đã đọc' : ' · đã gửi') : ''}</span></div>
+        </div>`).join('');
+    body.scrollTop = body.scrollHeight;
+}
+
+async function openSupportChat(wallet) {
+    _supWallet = wallet;
+    _supMsgs = [];
+    const lbl = window.getWalletLabel ? window.getWalletLabel(wallet) : null;
+    document.getElementById('support-chat-title').textContent = lbl ? lbl.name : `${wallet.substring(0, 6)}...${wallet.substring(38)}`;
+    document.getElementById('support-input-row').classList.remove('hidden');
+    _supRenderMsgs();
+    try {
+        _supMsgs = await ApiService.getChatMessages(wallet);
+        _supRenderMsgs();
+    } catch (e) { /* giữ nguyên khung trống, poll sau thử lại */ }
+    // tô lại danh sách để highlight hội thoại đang chọn
+    try { _supRenderConvs(await ApiService.getChatConversations()); } catch (e) {}
+}
+
+async function refreshSupport() {
+    if (!_supTabVisible()) return;
+    try {
+        const convos = await ApiService.getChatConversations();
+        _supRenderConvs(convos);
+        const unread = convos.reduce((s, c) => s + (c.unread || 0), 0);
+        const badge = document.getElementById('support-unread');
+        if (badge) {
+            badge.classList.toggle('hidden', !unread);
+            badge.textContent = unread ? `${unread} chưa đọc` : '';
+        }
+        if (_supWallet) {
+            _supMsgs = await ApiService.getChatMessages(_supWallet);
+            _supRenderMsgs();
+        }
+    } catch (e) { /* admin mất quyền/phiên hết hạn → bỏ qua êm */ }
+}
+
+async function loadSupport() {
+    const gate = document.getElementById('support-gate');
+    const main = document.getElementById('support-main');
+    if (pendingGateActive) return;
+    if (!window.__isAdminWallet) {
+        gate?.classList.remove('hidden');
+        main?.classList.add('hidden');
+        return;
+    }
+    gate?.classList.add('hidden');
+    main?.classList.remove('hidden');
+    await refreshSupport();
+    if (!_supTimer) {
+        _supTimer = setInterval(refreshSupport, 5000);
+        // Dọn timer khi rời tab — switchUI là hàm global trong index.html
+        document.addEventListener('bdi:tab', (e) => {
+            if (e.detail?.tabId !== 'tab-support' && _supTimer) {
+                clearInterval(_supTimer); _supTimer = null;
+            }
+        });
+    }
+    document.getElementById('support-send')?.addEventListener('click', sendSupportMsg);
+    document.getElementById('support-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendSupportMsg(); });
+}
+
+async function sendSupportMsg() {
+    const input = document.getElementById('support-input');
+    const text = (input?.value || '').trim();
+    if (!text || !_supWallet) return;
+    try {
+        await ApiService.sendChatMessage(text, _supWallet);
+        input.value = '';
+        _supMsgs = await ApiService.getChatMessages(_supWallet);
+        _supRenderMsgs();
+    } catch (e) {
+        Swal.fire({ title: 'Gửi thất bại', text: e.message, icon: 'error', background: 'var(--panel)', color: 'var(--ink)' });
+    }
+}
+
 // =====================================================================
 // API KEYS VÀ CẤU HÌNH
 // =====================================================================

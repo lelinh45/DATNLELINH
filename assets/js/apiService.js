@@ -552,7 +552,39 @@ export const ApiService = {
             return await response.json(); 
         } catch (error) {
             console.error("Lỗi Backend:", error);
-            throw error; 
+            throw error;
         }
+    },
+
+    // =====================================================================
+    // CHAT HỖ TRỢ user ↔ admin (/api/chat)
+    // =====================================================================
+    async getChatMessages(wallet, after = 0) {
+        const q = new URLSearchParams();
+        if (wallet) q.set('wallet', wallet);
+        if (after) q.set('after', String(after));
+        const qs = q.toString();
+        const res = await fetch(`${CONFIG.API_BASE}/chat/messages${qs ? '?' + qs : ''}`, { headers: authHeaders() });
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(data.message || 'Lỗi tải tin nhắn');
+        return data.messages || [];
+    },
+
+    async sendChatMessage(text, toWallet) {
+        const res = await fetch(`${CONFIG.API_BASE}/chat/messages`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify(toWallet ? { text, toWallet } : { text })
+        });
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(data.message || 'Lỗi gửi tin nhắn');
+        return data.message;
+    },
+
+    async getChatConversations() {
+        const res = await fetch(`${CONFIG.API_BASE}/chat/conversations`, { headers: authHeaders() });
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(data.message || 'Lỗi tải hội thoại');
+        return data.conversations || [];
     }
 };

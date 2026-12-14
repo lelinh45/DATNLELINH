@@ -30,6 +30,8 @@ import ApiKey from './models/ApiKey.js';
 import PartnerDocument from './models/PartnerDocument.js';
 import TamperEvent from './models/TamperEvent.js';
 import PendingSignature from './models/PendingSignature.js';
+import SupportMessage from './models/SupportMessage.js';
+import { createChat } from './chat.js';
 import { sealDomain, sealMessage, isValidSealSignature, recoverSealSigner } from './sealVerify.js';
 import { createAuth } from './auth.js';
 import { buildVersionChain } from './lineage.js';
@@ -256,6 +258,8 @@ const { router: authRouter, requireAuth, requireRole, requireStepUp, getRoleRank
     mailer,
 });
 app.use('/api/auth', authRouter);
+// Chat hỗ trợ user ↔ admin — mọi route đều cần JWT ví đã đăng nhập
+app.use('/api/chat', createChat({ messageModel: SupportMessage, requireAuth, getRoleRank }));
 if (!process.env.JWT_SECRET) {
     console.warn('⚠️  JWT_SECRET chưa được cấu hình trong .env — mọi API xác thực sẽ trả 500 cho tới khi cấu hình.');
 }

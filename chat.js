@@ -1,0 +1,109 @@
+import express from 'express';
+
+// Chat hỗ trợ 2 chiều user ↔ admin.
+// - Mọi route đều qua requireAuth (JWT ví đã đăng nhập).
+// - User chỉ đọc/ghi hội thoại của chính mình (wallet = req.user.address).
+// - Admin (rank 3) đọc được hội thoại của mọi ví qua ?wallet= và reply
+//   bằng POST { text, toWallet }.
+// messageModel: mongoose model SupportMessage; getRoleRank: async (addr) => 0..3
+const ADDR_RE = /^0x[a-f0-9]{40}$/;
+const MAX_LEN = 2000;
+
+export function createChat({ messageModel, requireAuth, getRoleRank }) {
+    const router = express.Router();
+    router.use(requireAuth);
+
+    const isAdmin = async (req) => {
+        if (req.user.roleRank === 3) return true;
+        try { return (await getRoleRank(req.user.address)) === 3; }
+        catch { return false; }
+    };
+
+    const pub = (m) => ({ id: String(m._id), from: m.from, text: m.text, at: m.createdAt, read: m.readAt != null });
+
+    // GET /messages?wallet=&after= — user: của chính mình; admin: của ví chỉ định
+    router.get('/messages', async (req, res) => {
+        try {
+            const admin = await isAdmin(req);
+            let wallet;
+            if (admin) {
+                wallet = String(req.query.wallet || '').toLowerCase();
+                if (!ADDR_RE.test(wallet)) {
+                    return res.status(400).json({ success: false, message: 'Admin cần tham số wallet' });
+                }
+            } else {
+                wallet = req.user.address; // bỏ qua wallet param — user chỉ thấy của mình
+            }
+            const after = Number(req.query.after) || 0;
+            const q = { wallet };
+            if (after) q.createdAt = { $gt: after };
+            const msgs = await messageModel.find(q).sort({ createdAt: 1 }).limit(500).lean();
+            // Đánh dấu đã đọc chiều ngược lại: user đọc tin admin, admin đọc tin user
+            await messageModel.updateMany(
+                { wallet, from: admin ? 'user' : 'admin', readAt: null },
+                { $set: { readAt: Date.now() } }
+            );
+            res.json({ success: true, messages: msgs.map(pub) });
+        } catch (e) {
+            res.status(500).json({ success: false, message: 'Lỗi tải tin nhắn' });
+        }
+    });
+
+    // GET /conversations — chỉ admin: mỗi ví 1 dòng, kèm tin cuối + số tin user chưa đọc
+    router.get('/conversations', async (req, res) => {
+        try {
+            if (!(await isAdmin(req))) {
+                return res.status(403).json({ success: false, message: 'Chỉ quản trị viên mới xem danh sách hội thoại' });
+            }
+            const convos = await messageModel.aggregate([
+                { $sort: { createdAt: -1 } },
+                { $group: {
+                    _id: '$wallet',
+                    lastText: { $first: '$text' },
+                    lastFrom: { $first: '$from' },
+                    lastAt: { $first: '$createdAt' },
+                    unread: { $sum: { $cond: [{ $and: [{ $eq: ['$from', 'user'] }, { $eq: ['$readAt', null] }] }, 1, 0] } }
+                }},
+                { $sort: { lastAt: -1 } },
+                { $limit: 200 }
+            ]);
+            res.json({
+                success: true,
+                conversations: convos.map(c => ({
+                    wallet: c._id, lastText: c.lastText, lastFrom: c.lastFrom,
+                    lastAt: c.lastAt, unread: c.unread
+                }))
+            });
+        } catch (e) {
+            res.status(500).json({ success: false, message: 'Lỗi tải danh sách hội thoại' });
+        }
+    });
+
+    // POST /messages { text, toWallet? }
+    // User: { text } → from='user', wallet=chính mình.
+    // Admin: { text, toWallet } → from='admin', wallet=ví user được reply.
+    router.post('/messages', async (req, res) => {
+        try {
+            const text = String(req.body?.text || '').trim().slice(0, MAX_LEN);
+            if (!text) return res.status(400).json({ success: false, message: 'Tin nhắn trống' });
+            const admin = await isAdmin(req);
+            let wallet, from;
+            if (admin) {
+                wallet = String(req.body?.toWallet || '').toLowerCase();
+                if (!ADDR_RE.test(wallet)) {
+                    return res.status(400).json({ success: false, message: 'Admin cần toWallet hợp lệ' });
+                }
+                from = 'admin';
+            } else {
+                wallet = req.user.address;
+                from = 'user';
+            }
+            const doc = await messageModel.create({ wallet, from, text });
+            res.json({ success: true, message: pub(doc) });
+        } catch (e) {
+            res.status(500).json({ success: false, message: 'Lỗi gửi tin nhắn' });
+        }
+    });
+
+    return router;
+}
