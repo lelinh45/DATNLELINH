@@ -3524,7 +3524,10 @@ function saveRpcConfig() {
     }
     localStorage.setItem('custom_rpc_url', url);
     localStorage.setItem('custom_chain_id', chainId);
-    Swal.fire({ title: 'Đã lưu cấu hình', text: 'Áp dụng cho truy vấn chỉ-đọc; tải lại trang (F5) để chắc chắn.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
+    // Provider RPC được cache trong phiên (_readCache) nên phải reload mới
+    // áp dụng URL mới — reload luôn khi user bấm OK để khỏi phải F5 thủ công.
+    Swal.fire({ title: 'Đã lưu cấu hình', text: 'Áp dụng cho truy vấn chỉ-đọc. Bấm OK để tải lại trang.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' })
+        .then(r => { if (r.isConfirmed) window.location.reload(); });
 }
 
 // ---- Liên hệ chủ ví: thu gọn (tóm tắt) ↔ mở rộng (form nhập) ----
