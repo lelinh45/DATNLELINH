@@ -659,3 +659,21 @@ tr.bdi-clickable { cursor: pointer; }
 #chat-send:hover { filter: brightness(1.08); }
 /* Tailwind .hidden phải thắng display:flex của các thành phần widget */
 #chat-widget .hidden { display: none; }
+
+/* Widget chat — chế độ bot FAQ + nút gặp hỗ trợ viên */
+.chat-welcome { margin: auto; text-align: center; padding: 16px 8px; }
+.chat-welcome i { font-size: 26px; color: var(--accent); margin-bottom: 8px; display: block; }
+.chat-welcome p { font-size: 12px; color: var(--soft); line-height: 1.5; margin-bottom: 12px; }
+.chat-chips { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.chat-chip {
+    max-width: 90%; padding: 6px 12px; border-radius: 16px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent);
+    cursor: pointer; transition: filter .12s ease;
+}
+.chat-chip:hover { filter: brightness(1.05); }
+.chat-msg.bot .chat-bubble { background: var(--accent-soft); border-color: var(--accent-line); }
+.chat-esc {
+    flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line);
+    background: var(--sunken); color: var(--soft); font-size: 13px; cursor: pointer;
+}
+.chat-esc:hover { color: var(--accent); border-color: var(--accent-line); }

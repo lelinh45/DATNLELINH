@@ -1,17 +1,19 @@
 import { CONFIG } from './config.js?v=20261221';
+import { matchFaq, FAQ_CHIPS } from './chatFaq.js?v=20261230';
 
 // =====================================================================
-// WIDGET CHAT HỖ TRỢ nổi (góc phải dưới) — dùng chung cho index/verify/partner.
-// Tự đọc JWT từ sessionStorage (bdi_jwt/bdi_addr do apiService.loginWithWallet
-// ghi lại). Chưa đăng nhập ví → panel báo cần kết nối ví, không gọi API.
-// Polling 5s khi panel đang mở; tin mới tải dần qua tham số ?after=.
+// WIDGET HỖ TRỢ nổi (góc phải dưới) — index/verify/partner.
+// - FAB chỉ hiện khi đã đăng nhập ví (JWT còn hạn) VÀ không phải admin
+//   (admin trả lời qua trang "Hỗ Trợ Trực Tuyến", không tự chat với mình).
+// - Mặc định là BOT FAQ: trả lời nhanh câu hỏi thường gặp, không lưu DB.
+//   Không khớp FAQ hoặc bấm "Gặp hỗ trợ viên" → chuyển sang chat thật với admin.
+// - Chat thật: polling 5s khi panel mở, tải dần qua ?after=.
 // =====================================================================
 
 const POLL_MS = 5000;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function token() { return sessionStorage.getItem('bdi_jwt') || ''; }
-function myAddr() { return (sessionStorage.getItem('bdi_addr') || '').toLowerCase(); }
 
 // JWT còn hạn? — FAB chỉ hiện sau khi user đăng nhập ví thành công
 function tokenValid() {
@@ -66,6 +68,7 @@ export function initChatWidget() {
                 <p>Bạn cần <b>kết nối ví &amp; đăng nhập</b> để sử dụng hỗ trợ.<br>Quay lại trang chính và đăng nhập ví của bạn.</p>
             </div>
             <div id="chat-input-row" class="chat-input-row hidden">
+                <button type="button" id="chat-escalate" class="chat-esc" title="Gặp hỗ trợ viên"><i class="fa-solid fa-user-headset"></i></button>
                 <input id="chat-input" type="text" maxlength="2000" placeholder="Nhập tin nhắn…" autocomplete="off">
                 <button type="button" id="chat-send" title="Gửi"><i class="fa-solid fa-paper-plane"></i></button>
             </div>
@@ -79,16 +82,16 @@ export function initChatWidget() {
     const hintEl = document.getElementById('chat-login-hint');
     const inputRow = document.getElementById('chat-input-row');
     const input = document.getElementById('chat-input');
-    const dot = document.getElementById('chat-dot');
+    const escBtn = document.getElementById('chat-escalate');
 
     let open = false, lastAt = 0, msgs = [], pollTimer = null, sending = false;
-    let fabVisible = false;
+    let mode = 'bot';           // 'bot' = FAQ tự động | 'admin' = chat thật với admin
+    let localSeq = 0;
+    let fabVisible = false, adminUser = false, adminProbed = false;
+    let lastAddr = '';          // phát hiện đổi ví trong cùng tab (storage event không bắn same-tab)
 
-    // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn). Trên index.html còn
-    // phải đã QUA màn login (app-container hiện) — JWT cũ còn hạn trong
-    // sessionStorage không được làm widget hiện trên trang đăng nhập.
-    // Kiểm tra mỗi 2s — đăng nhập/đăng xuất xảy ra trong cùng tab nên
-    // event 'storage' không bắn.
+    // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn) và không phải admin.
+    // Trên index.html còn phải đã QUA màn login (app-container hiện).
     const appReady = () => {
         const app = document.getElementById('app-container');
         const login = document.getElementById('login-screen');
@@ -97,25 +100,66 @@ export function initChatWidget() {
     };
     fab.style.display = 'none';
     setInterval(() => {
-        const ok = tokenValid() && appReady();
+        const addr = (sessionStorage.getItem('bdi_addr') || '').toLowerCase();
+        if (addr !== lastAddr) { // đổi ví/đăng xuất-đăng nhập trong cùng tab
+            lastAddr = addr;
+            adminProbed = false; adminUser = false;
+            msgs = []; lastAt = 0; mode = 'bot';
+            if (open) refresh(true);
+        }
+        const ok = tokenValid() && appReady() && !adminUser;
         if (ok === fabVisible) return;
         fabVisible = ok;
         fab.style.display = ok ? 'flex' : 'none';
         if (!ok) { msgs = []; lastAt = 0; closePanel(); }
     }, 2000);
 
+    // Phát hiện admin 1 lần mỗi phiên: admin gọi được /conversations (200),
+    // user thường bị 403 → admin không thấy widget (họ trả lời ở trang Hỗ Trợ).
+    const probeAdmin = async () => {
+        if (adminProbed || adminUser) return;
+        adminProbed = true;
+        try {
+            await api('/chat/conversations');
+            adminUser = true;
+            if (fabVisible) { fabVisible = false; fab.style.display = 'none'; closePanel(); }
+        } catch { /* 403/lỗi mạng → coi như user thường */ }
+    };
+
     const scrollDown = () => { body.scrollTop = body.scrollHeight; };
+
+    const bubbleHtml = (m) => `
+        <div class="chat-msg ${m.from === 'user' || m.from === 'user-local' ? 'me' : m.from === 'bot-local' ? 'bot' : 'them'}">
+            <div class="chat-bubble">${esc(m.text)}${(m.from === 'user' || m.from === 'user-local') && m.at ? `<span class="chat-time">${fmtTime(m.at)}${m.read ? ' · đã đọc' : ' · đã gửi'}</span>` : ''}</div>
+        </div>`;
+
+    const welcomeHtml = () => `
+        <div class="chat-welcome">
+            <i class="fa-solid fa-robot"></i>
+            <p>Xin chào! Mình là trợ lý ảo — trả lời nhanh các câu hỏi thường gặp.<br>Cần gặp người thật? Bấm <b>Gặp hỗ trợ viên</b>.</p>
+            <div class="chat-chips">${FAQ_CHIPS.map(c => `<button type="button" class="chat-chip" data-faq="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+        </div>`;
 
     const renderMsgs = () => {
         if (!msgs.length) {
-            body.innerHTML = '<div class="chat-empty">Chưa có tin nhắn — nhắn cho đội ngũ hỗ trợ tại đây.</div>';
+            body.innerHTML = welcomeHtml();
+            bindChips();
             return;
         }
-        body.innerHTML = msgs.map(m => `
-            <div class="chat-msg ${m.from === 'user' ? 'me' : 'them'}">
-                <div class="chat-bubble">${esc(m.text)}<span class="chat-time">${fmtTime(m.at)}${m.from === 'user' ? (m.read ? ' · đã đọc' : ' · đã gửi') : ''}</span></div>
-            </div>`).join('');
+        body.innerHTML = msgs.map(bubbleHtml).join('');
         scrollDown();
+    };
+
+    const bindChips = () => {
+        body.querySelectorAll('[data-faq]').forEach(b => b.addEventListener('click', () => {
+            input.value = b.dataset.faq;
+            send();
+        }));
+    };
+
+    const pushLocal = (from, text) => {
+        msgs.push({ id: `local-${++localSeq}`, from, text, at: Date.now() });
+        renderMsgs();
     };
 
     const refresh = async (full = false) => {
@@ -123,9 +167,10 @@ export function initChatWidget() {
         try {
             const res = await api(`/chat/messages${full || !lastAt ? '' : `?after=${lastAt}`}`);
             const list = res.messages || [];
-            if (full) { msgs = []; }
-            const seen = new Set(msgs.map(m => m.id));
-            msgs = msgs.concat(list.filter(m => !seen.has(m.id)));
+            // Tin local (bot FAQ + câu hỏi user ở chế độ bot) không lưu DB —
+            // giữ lại và xếp SAU tin server vì chúng mới nhất
+            const locals = msgs.filter(m => m.from === 'bot-local' || m.from === 'user-local');
+            msgs = list.concat(locals);
             if (list.length) lastAt = Math.max(...list.map(m => Number(m.at) || 0), lastAt);
             renderMsgs();
             setAuthUI(true);
@@ -137,16 +182,27 @@ export function initChatWidget() {
     };
 
     const setAuthUI = (ok) => {
-        statusEl.textContent = ok ? 'Admin sẽ trả lời sớm nhất có thể' : 'Ngoại tuyến';
+        statusEl.textContent = mode === 'admin' ? 'Admin sẽ trả lời sớm nhất có thể' : 'Trợ lý ảo — sẵn sàng hỗ trợ';
         hintEl.classList.toggle('hidden', ok);
         inputRow.classList.toggle('hidden', !ok);
         body.classList.toggle('hidden', !ok);
+        escBtn.classList.toggle('hidden', mode !== 'bot');
+    };
+
+    const toAdminMode = () => {
+        if (mode === 'admin') return;
+        mode = 'admin';
+        setAuthUI(true);
+        statusEl.textContent = 'Đang kết nối hỗ trợ viên…';
+        // báo nhẹ trong khung chat để user biết đã chuyển kênh
+        pushLocal('bot-local', 'Bạn đang chat với hỗ trợ viên — tin nhắn sẽ được admin trả lời.');
     };
 
     const openPanel = async () => {
         open = true;
         panel.classList.remove('hidden');
         fab.classList.add('chat-fab-open');
+        setAuthUI(tokenValid());
         await refresh(true);
         if (!pollTimer) pollTimer = setInterval(() => { if (open) refresh(); }, POLL_MS);
         input.focus();
@@ -160,10 +216,24 @@ export function initChatWidget() {
 
     fab.addEventListener('click', () => open ? closePanel() : openPanel());
     document.getElementById('chat-close').addEventListener('click', closePanel);
+    escBtn.addEventListener('click', toAdminMode);
 
     const send = async () => {
         const text = input.value.trim();
         if (!text || sending) return;
+
+        // Chế độ bot: thử FAQ trước — khớp thì trả lời local, không gọi server
+        if (mode === 'bot') {
+            const hit = matchFaq(text);
+            if (hit && hit.answer) {
+                input.value = '';
+                pushLocal('user-local', text);
+                pushLocal('bot-local', hit.answer);
+                return;
+            }
+            toAdminMode(); // không khớp FAQ hoặc user xin gặp admin → chuyển kênh
+        }
+
         sending = true;
         try {
             const res = await api('/chat/messages', { method: 'POST', body: JSON.stringify({ text }) });
@@ -179,9 +249,12 @@ export function initChatWidget() {
     document.getElementById('chat-send').addEventListener('click', send);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
 
-    // Đổi ví/đăng xuất trong tab → ẩn panel-state cũ, poll lại từ đầu
+    // Lần đầu có JWT hợp lệ → probe admin 1 lần
+    setInterval(() => { if (tokenValid() && !adminProbed) probeAdmin(); }, 2000);
+
+    // Đổi ví/đăng xuất trong tab → reset state, poll lại từ đầu
     window.addEventListener('storage', (e) => {
-        if (e.key === 'bdi_jwt' || e.key === 'bdi_addr') { msgs = []; lastAt = 0; if (open) refresh(true); }
+        if (e.key === 'bdi_jwt' || e.key === 'bdi_addr') { msgs = []; lastAt = 0; mode = 'bot'; if (open) refresh(true); }
     });
 }
 
