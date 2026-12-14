@@ -16,35 +16,35 @@
 
 :root {
     color-scheme: light;
-    /* Bề mặt — tông xám xanh dịu của SoftUI */
-    --canvas: #e1e5e2;
-    --panel: #eef1ee;
-    --sunken: #e4e8e5;
-    --sidebar: #ebeeeb;
-    --hover: #e0e6e2;
-    --line: #ccd3ce;
-    --line-strong: #b3bfb8;
-    /* Chữ */
-    --ink: #232b28;
-    --soft: #3a4440;
-    --muted: #52605a;
-    --faint: #7d8a83;
+    /* Bề mặt — sáng gần trắng để dễ đọc (vẫn giữ độ sâu SoftUI) */
+    --canvas: #f2f4f2;
+    --panel: #fbfcfb;
+    --sunken: #e8ece8;
+    --sidebar: #f4f6f4;
+    --hover: #e7ece8;
+    --line: #d9dfda;
+    --line-strong: #c3ccc5;
+    /* Chữ — đậm hơn để tương phản tốt trên nền sáng */
+    --ink: #1d2420;
+    --soft: #333d38;
+    --muted: #48554e;
+    --faint: #66736b;
     /* Accent — xanh slate trầm của template */
     --accent: #38586b;
     --accent-ink: #ffffff;
-    --accent-soft: #dfe7e7;
+    --accent-soft: #e2ebec;
     --accent-line: #8fa8b566;
     /* Trạng thái */
     --ok: #3d6b4f;
-    --ok-soft: #dce9df;
+    --ok-soft: #e0eee4;
     --err: #873e4c;
-    --err-soft: #efdee0;
+    --err-soft: #f6e4e6;
     --warn: #79552e;
-    --warn-soft: #efe6d8;
+    --warn-soft: #f3ecdf;
     --violet: #5d476c;
-    --violet-soft: #e6e1eb;
+    --violet-soft: #ebe6f0;
     --info: #315369;
-    --info-soft: #dde8ed;
+    --info-soft: #e2ebf0;
     /* Bóng SoftUI — dương: nổi; âm: lõm */
     --shade: #405a4840;
     --highlight: #fffffff0;
