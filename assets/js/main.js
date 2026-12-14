@@ -66,6 +66,33 @@ document.addEventListener('change', (e) => {
     if (e.target.matches('.row-checkbox')) window.checkSelection();
 });
 
+// Click vào DÒNG bảng (vùng trống, không trúng phần tử tương tác) → xem chi tiết:
+// lịch sử/đối tác/thu hồi: bật dòng .doc-detail ngay sau; ví: mở hồ sơ;
+// API key: popup thông tin key. Phần tử con có data-act/nút/link/input giữ
+// hành vi riêng — click trúng chúng thì bỏ qua, không double-fire.
+document.addEventListener('click', (e) => {
+    const tr = e.target.closest && e.target.closest('tr.bdi-clickable');
+    if (!tr) return;
+    if (e.target.closest('button, a, input, select, textarea, label, [data-act]')) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && tr.contains(sel.anchorNode)) return; // đang bôi đen text
+    const tbodyId = tr.closest('tbody') && tr.closest('tbody').id;
+    if (tbodyId === 'wallet-roles-table-body') {
+        // Đi qua nút wallet-preview có sẵn — data-v giữ nguyên case địa chỉ
+        // gốc từ DB (openPreviewDrawer so sánh strict, không lowercase).
+        const pv = tr.querySelector('[data-act="wallet-preview"]');
+        if (pv) pv.click();
+        return;
+    }
+    if (tbodyId === 'api-keys-table-body') {
+        const key = window.__apiKeyMap && window.__apiKeyMap[tr.dataset.keyId];
+        if (key) showApiKeyDetail(key);
+        return;
+    }
+    const btn = tr.querySelector('[data-act="expand"]');
+    if (btn) btn.click();
+});
+
 // =====================================================================
 // THÔNG BÁO & PHIÊN ĐĂNG NHẬP THEO THIẾT BỊ
 // =====================================================================
@@ -3076,12 +3103,15 @@ async function loadTransactionHistory(onScan, opts = {}) {
                 if (org) {
                     partnerOrgCounts[org] = (partnerOrgCounts[org] || 0) + 1;
                     partnerHtml += `
-                    <tr class="border-b border-line hover:bg-hover transition" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}" data-org="${esc(org)}">
+                    <tr class="border-b border-line hover:bg-hover transition bdi-clickable" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}" data-org="${esc(org)}">
                         <td class="px-3 py-2 font-bold text-center text-faint">${pStt++}</td>
                         <td class="px-3 py-2 font-mono text-accent text-xs">
                             <div class="truncate max-w-[150px]" title="${esc(docId)}">${esc(docId)}</div>
                             <div class="mt-1 text-[11px] text-muted font-sans truncate max-w-[150px]" title="${esc(fileName)}">File: ${esc(fileName)}</div>
-                            <button data-act="copy" data-v="${esc(docId)}" class="text-muted hover:text-ink transition text-[11px] mt-1"><i class="fa-regular fa-copy mr-1"></i>Copy</button>
+                            <span class="flex items-center gap-2 mt-1">
+                                <button data-act="copy" data-v="${esc(docId)}" class="text-muted hover:text-ink transition text-[11px]"><i class="fa-regular fa-copy mr-1"></i>Copy</button>
+                                <button data-act="expand" title="Xem chi tiết tài liệu" class="text-faint hover:text-accent transition"><i class="fa-solid fa-circle-info text-[11px]"></i></button>
+                            </span>
                         </td>
                         <td class="px-3 py-2 text-xs text-soft">
                             ${window.partnerBadge(partnerOrgs, docId)}
@@ -3102,6 +3132,19 @@ async function loadTransactionHistory(onScan, opts = {}) {
                             ${txHash ? `<a href="https://sepolia.etherscan.io/tx/${esc(txHash)}" target="_blank" rel="noopener noreferrer" title="Xem giao dịch trên Etherscan" class="text-violet hover:text-violet text-[10px] font-mono font-bold whitespace-nowrap"><span data-txfee="${esc(txHash)}">…</span></a>` : '<span class="text-faint text-[10px]">—</span>'}
                         </td>
                         <td class="px-3 py-2 text-center"><span class="bg-warn-soft text-warn px-2 py-1 rounded text-[10px] font-bold uppercase whitespace-nowrap">ĐỐI TÁC</span></td>
+                    </tr>
+                    <tr class="doc-detail hidden border-b border-line" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}" data-org="${esc(org)}">
+                        <td colspan="6" class="px-3 py-2 bg-sunken/40">
+                            <div class="flex items-center gap-x-4 flex-nowrap overflow-hidden">
+                                <span class="text-[11px] text-muted font-sans truncate max-w-[200px]" title="${esc(fileName)}"><i class="fa-regular fa-file mr-1"></i>${esc(fileName)}</span>
+                                <span class="text-[10px] text-faint whitespace-nowrap shrink-0"><i class="fa-regular fa-clock mr-1"></i>${esc(createTime)}</span>
+                                <span class="text-[10px] text-faint font-mono truncate max-w-[220px]" title="${esc(hash)}"><i class="fa-solid fa-fingerprint mr-1"></i>${esc(hash)}</span>
+                                <span class="flex gap-3 ml-auto shrink-0">
+                                    <a href="https://ipfs.io/ipfs/${esc(ipfsLink)}" target="_blank" rel="noopener noreferrer" title="File mã hóa trên IPFS" class="text-ok hover:text-ok text-[11px] font-bold transition"><i class="fa-solid fa-cloud mr-1"></i>IPFS</a>
+                                    <button data-act="copy" data-v="${esc(docId)}" class="text-muted hover:text-ink transition text-[11px]"><i class="fa-regular fa-copy mr-1"></i>Copy</button>
+                                </span>
+                            </div>
+                        </td>
                     </tr>`;
                     continue;
                 }
@@ -3109,7 +3152,7 @@ async function loadTransactionHistory(onScan, opts = {}) {
                 const canRevoke = await canRevokeDoc(uploader);
                 const wl = window.getWalletLabel(uploader);
                 html += `
-                <tr class="border-b border-line hover:bg-hover transition" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}">
+                <tr class="border-b border-line hover:bg-hover transition bdi-clickable" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}">
                     <td class="px-3 py-2 font-bold text-center text-faint">${stt++}</td>
                         <td class="px-3 py-2 font-mono text-accent text-xs">
                             <div class="flex items-center gap-1.5">
@@ -3182,7 +3225,7 @@ async function loadTransactionHistory(onScan, opts = {}) {
                     const searchPayload = esc(`${fileDoc.docId} ${fileDoc.fileName} ${uploader} ${createTime} ${fileDoc.fileHash}`.toLowerCase());
 
                     html += `
-                    <tr class="border-b border-line hover:bg-hover transition" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}">
+                    <tr class="border-b border-line hover:bg-hover transition bdi-clickable" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}">
                         <td class="px-3 py-2 font-bold text-center text-faint">${stt++}</td>
                         <td class="px-3 py-2 font-mono text-accent text-xs">
                             <div class="flex items-center gap-1.5">
@@ -3305,7 +3348,7 @@ async function loadRevokedHistory(onScan, opts = {}) {
                 const walletCell = (wl) => `<span class="truncate max-w-[110px] inline-block align-bottom" title="${esc(wl.name !== wl.short ? wl.name + ' (' + wl.full + ')' : wl.full)}">${wl.isAdmin ? '<span class="text-warn font-bold bg-warn-soft px-1 py-0.5 rounded border border-warn mr-1 text-[9px] uppercase">Admin</span>' : ''}${esc(wl.name)}</span>`;
 
                 html += `
-                <tr class="border-b border-line bg-err-soft hover:bg-err-soft transition" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}">
+                <tr class="border-b border-line bg-err-soft bdi-clickable transition" data-search="${searchPayload}" data-uploader="${esc(String(uploader).toLowerCase())}">
                     <td class="px-3 py-2 font-bold text-center text-err">${stt++}</td>
                     <td class="px-3 py-2 font-mono text-err text-xs">
                     <div class="truncate max-w-[150px]" title="${esc(docId)}">${esc(docId)}</div>
@@ -3355,7 +3398,7 @@ async function loadRevokedHistory(onScan, opts = {}) {
                         const rwb2 = window.getWalletLabel(revoker);
 
                         html += `
-                        <tr class="border-b border-line bg-err-soft hover:bg-err-soft transition" data-search="${searchPayload}" data-uploader="${esc(String(batch.uploader).toLowerCase())}">
+                        <tr class="border-b border-line bg-err-soft bdi-clickable transition" data-search="${searchPayload}" data-uploader="${esc(String(batch.uploader).toLowerCase())}">
                             <td class="px-3 py-2 font-bold text-center text-err">${stt++}</td>
                             <td class="px-3 py-2 font-mono text-err text-xs">
                             <div class="truncate max-w-[150px]" title="${esc(fileDoc.docId)}">${esc(fileDoc.docId)}</div>
@@ -3419,12 +3462,15 @@ async function loadAPIKeys() {
     }
     if (keys.length === 0) return tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-key empty-icon"></i><div class="empty-text">Chưa có API Key nào</div><div class="empty-hint">Tạo key để tổ chức đối tác upload tài liệu</div></div></td></tr>';
 
+    // Map id → key object cho popup chi tiết khi click dòng (token đầy đủ
+    // không lưu ở client — chỉ hiện prefix như bảng)
+    window.__apiKeyMap = Object.fromEntries(keys.map(k => [String(k._id), k]));
     tbody.innerHTML = keys.map(k => {
         const whOn = !!k.webhookUrl;
         const whTitle = whOn ? 'Webhook cảnh báo giả mạo (đã đặt)' : 'Webhook cảnh báo giả mạo';
         const whCls = whOn ? 'text-ok' : 'text-faint hover:text-accent';
         return `
-        <tr class="border-b border-line hover:bg-hover transition-colors">
+        <tr class="border-b border-line hover:bg-hover transition-colors bdi-clickable" data-key-id="${esc(k._id)}">
             <td class="px-3 py-2 text-soft text-sm font-medium">${esc(k.name)}</td>
             <td class="px-3 py-2 font-mono text-accent text-xs">${esc(k.prefix)}…</td>
             <td class="px-3 py-2 text-faint text-xs">${esc(new Date(k.createdAt).toLocaleDateString('vi-VN'))}</td>
@@ -3439,6 +3485,28 @@ async function loadAPIKeys() {
     `;
     }).join('');
     paginateTbody(tbody);
+}
+
+// Popup chi tiết API key khi click dòng bảng — token đầy đủ không còn lưu
+// phía client nên chỉ hiện prefix (đúng nguyên tắc "key chỉ xem 1 lần").
+function showApiKeyDetail(k) {
+    const fmt = (v) => (v ? new Date(v).toLocaleString('vi-VN') : '—');
+    Swal.fire({
+        title: `API KEY — ${esc(k.name)}`,
+        icon: 'info', width: 'min(480px, 92vw)',
+        html: `<div class="text-left text-sm space-y-2.5">
+            <div class="flex justify-between gap-4"><span class="text-faint shrink-0">Token</span><code class="text-accent font-mono">${esc(k.prefix)}…</code></div>
+            <div class="flex justify-between gap-4"><span class="text-faint shrink-0">Trạng thái</span><span class="font-bold ${k.revoked ? 'text-err' : 'text-ok'}">${k.revoked ? 'ĐÃ THU HỒI' : 'ACTIVE'}</span></div>
+            <div class="flex justify-between gap-4"><span class="text-faint shrink-0">Ngày tạo</span><span>${esc(fmt(k.createdAt))}</span></div>
+            <div class="flex justify-between gap-4"><span class="text-faint shrink-0">Dùng gần nhất</span><span>${esc(fmt(k.lastUsedAt))}</span></div>
+            <div><span class="text-faint">Webhook giả mạo</span><div class="mt-1">${k.webhookUrl
+                ? `<span class="text-ok text-xs"><i class="fa-solid fa-bolt mr-1"></i>Đã đặt</span><div class="font-mono text-[10px] text-faint break-all mt-1">${esc(k.webhookUrl)}</div>`
+                : '<span class="text-faint text-xs">Chưa đặt</span>'}</div></div>
+            <p class="text-[11px] text-faint pt-2 border-t border-line">Token đầy đủ chỉ hiển thị 1 lần lúc tạo — hệ thống chỉ lưu hash, không thể xem lại.</p>
+        </div>`,
+        background: 'var(--panel)', color: 'var(--ink)',
+        confirmButtonColor: 'var(--accent)', confirmButtonText: 'Đóng'
+    });
 }
 
 async function generateNewApiKey() {
@@ -3911,7 +3979,7 @@ window.loadWalletRoles = async function() {
         const pct = (v) => Math.min(100, Math.max(0, Number(v) || 0));
 
         return `
-        <tr class="border-b border-line hover:bg-hover transition ${isRevoked ? 'opacity-60' : ''}" data-row-addr="${esc((w.address||'').toLowerCase())}" data-row-role="${esc(w.role || '')}">
+        <tr class="border-b border-line hover:bg-hover transition bdi-clickable ${isRevoked ? 'opacity-60' : ''}" data-row-addr="${esc((w.address||'').toLowerCase())}" data-row-role="${esc(w.role || '')}">
             ${tdCheckboxHTML}
             <td class="py-1.5 px-2">
                 <div class="p-2 cursor-pointer group hover:bg-hover rounded-lg transition-all inline-block w-full" data-act="wallet-preview" data-v="${esc(w.address || '')}" title="Nhấn để xem Hồ Sơ Tài Khoản">

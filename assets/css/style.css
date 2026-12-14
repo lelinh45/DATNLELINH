@@ -39,6 +39,7 @@
     --ok-soft: #e0eee4;
     --err: #873e4c;
     --err-soft: #f6e4e6;
+    --err-hover: #eed7db;
     --warn: #79552e;
     --warn-soft: #f3ecdf;
     --violet: #5d476c;
@@ -86,6 +87,7 @@
     --ok-soft: #253b32;
     --err: #f6c5cb;
     --err-soft: #442b30;
+    --err-hover: #50343c;
     --warn: #eddac4;
     --warn-soft: #40382e;
     --violet: #e4d2f2;
@@ -544,6 +546,12 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 #dash-chart .bdi-dayhit { cursor: pointer; }
 /* Số trên đỉnh cột + nhãn trục không chặn click xuống hit-rect bên dưới */
 #dash-chart text { pointer-events: none; }
+
+/* Dòng bảng click-xem-chi-tiết: con trỏ + hover rõ (bảng thu hồi có nền
+   err-soft riêng nên cần biến --err-hover đậm hơn chút) */
+tr.bdi-clickable { cursor: pointer; }
+#revoked-table-body tr.bdi-clickable:hover { background-color: var(--err-hover); }
+/* Ô tương tác trong dòng (checkbox, nút, link, ô đã có data-act) giữ hành vi riêng */
 
 /* ---------- Accent picker dots ---------- */
 
