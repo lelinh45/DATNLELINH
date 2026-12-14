@@ -121,7 +121,8 @@ export function initChatWidget() {
     const refresh = async (full = false) => {
         if (!tokenValid()) { setAuthUI(false); return; }
         try {
-            const list = await api(`/chat/messages${full || !lastAt ? '' : `?after=${lastAt}`}`);
+            const res = await api(`/chat/messages${full || !lastAt ? '' : `?after=${lastAt}`}`);
+            const list = res.messages || [];
             if (full) { msgs = []; }
             const seen = new Set(msgs.map(m => m.id));
             msgs = msgs.concat(list.filter(m => !seen.has(m.id)));
@@ -165,7 +166,8 @@ export function initChatWidget() {
         if (!text || sending) return;
         sending = true;
         try {
-            const m = await api('/chat/messages', { method: 'POST', body: JSON.stringify({ text }) });
+            const res = await api('/chat/messages', { method: 'POST', body: JSON.stringify({ text }) });
+            const m = res.message;
             msgs.push(m);
             lastAt = Math.max(Number(m.at) || 0, lastAt);
             input.value = '';
