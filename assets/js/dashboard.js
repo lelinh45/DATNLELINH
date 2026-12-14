@@ -28,6 +28,7 @@ let _admin = { pending: null, sessions: null, keys: null };
 let _errors = {};          // src -> true
 let _blockTs = {};         // blockNumber -> unix ts (session)
 let _docTs = null;         // docId -> unix ts (persist localStorage)
+let _dayActors = null;     // [dayIndex] -> { addr -> {count, docIds[]} } — ai up ngày nào
 
 const $ = (id) => document.getElementById(id);
 function dbg(msg) { window.__dashDebug = msg; }
@@ -291,6 +292,9 @@ async function renderChart() {
         const b = ev.blockNumber != null ? Number(ev.blockNumber) : null;
         return b != null ? _blockTs[b] : null;
     };
+    // Gom uploader theo ngày NGAY trong vòng đếm — click cột xem "ai up" không tốn RPC thêm.
+    // DocumentAddedV2: uploader = args[7] (xem renderFeed).
+    _dayActors = new Array(CHART_DAYS).fill(null);
     // Fetch block timestamps cho event chưa cache (dedupe theo block)
     const missingBlocks = [...new Set(needResolve.map(ev => ev.blockNumber).filter(b => b != null && _blockTs[b] === undefined))];
     if (missingBlocks.length) await resolveBlockTs(missingBlocks);
@@ -305,7 +309,16 @@ async function renderChart() {
         const ts = tsOf(ev);
         if (!ts || ts < cutoff) continue;
         const i = dayIndex(ts);
-        if (i >= 0 && i < CHART_DAYS) { dayCount[i]++; total++; }
+        if (i >= 0 && i < CHART_DAYS) {
+            dayCount[i]++; total++;
+            const up = String(ev.args?.[7] || '').toLowerCase();
+            if (up) {
+                const slot = (_dayActors[i] ||= {})[up] ||= { count: 0, docIds: [] };
+                slot.count++;
+                const docId = ev.args?.[0];
+                if (docId && slot.docIds.length < 15) slot.docIds.push(String(docId));
+            }
+        }
     }
     for (const c of dayCount) if (c > max) max = c;
     if (!total) {
@@ -340,8 +353,16 @@ async function renderChart() {
         const y = padT + plotH - h;
         const d = new Date(today.getTime() - (CHART_DAYS - 1 - i) * 86400000);
         const lbl = `${d.getDate()}/${d.getMonth() + 1}`;
-        bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="var(--accent)"><title>${c} tài liệu — ${lbl}</title></rect>` +
+        bars += `<rect class="bdi-bar" data-act="dash-day" data-i="${i}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="var(--accent)"><title>${c} tài liệu — ${lbl} · bấm xem ai upload</title></rect>` +
             `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="8" font-weight="700" fill="var(--ink)" text-anchor="middle">${c}</text>`;
+    }
+    // Lớp hit trong suốt phủ toàn bộ 30 ngày — bấm được cả ô không có cột.
+    // Render TRƯỚC bars để cột vẫn nhận hover/<title> của riêng nó.
+    let dayHits = '';
+    for (let i = 0; i < CHART_DAYS; i++) {
+        const hx = padL + i * slot;
+        const hd = new Date(today.getTime() - (CHART_DAYS - 1 - i) * 86400000);
+        dayHits += `<rect class="bdi-dayhit" data-act="dash-day" data-i="${i}" x="${hx.toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}" fill="transparent"><title>${hd.getDate()}/${hd.getMonth() + 1}/${hd.getFullYear()} — bấm xem chi tiết</title></rect>`;
     }
     // Nhãn trục X: mỗi ~5 ngày + vạch dọc mờ để đối chiếu cột ↔ ngày
     let labels = '';
@@ -365,8 +386,44 @@ async function renderChart() {
         <svg viewBox="0 0 ${W} ${H}" class="w-full" style="height:120px" role="img" aria-label="Biểu đồ đóng dấu 30 ngày">
             ${grid}
             <line x1="${padL}" y1="${padT + plotH}" x2="${W - 4}" y2="${padT + plotH}" stroke="var(--line-strong)" stroke-width="1"/>
-            ${bars}${labels}
+            ${dayHits}${bars}${labels}
         </svg>`;
+}
+
+// Click vào cột ngày trên biểu đồ → ai upload bao nhiêu tài liệu ngày đó.
+// Dữ liệu lấy từ _dayActors đã gom sẵn lúc renderChart — không gọi RPC.
+function showDayDetail(i) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const d = new Date(today.getTime() - (CHART_DAYS - 1 - i) * 86400000);
+    const dateLbl = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    const slot = _dayActors?.[i];
+    const entries = slot ? Object.entries(slot).sort((a, b) => b[1].count - a[1].count) : [];
+    if (!entries.length) {
+        return Swal.fire({
+            title: `NGÀY ${dateLbl}`, icon: 'info',
+            text: 'Không có tài liệu nào được đóng dấu trong ngày này.',
+            background: 'var(--panel)', color: 'var(--ink)', confirmButtonColor: 'var(--accent)'
+        });
+    }
+    const totalDay = entries.reduce((s, [, v]) => s + v.count, 0);
+    const rows = entries.map(([addr, v]) => {
+        const nameHtml = window.getWalletName ? window.getWalletName(addr) : esc(shortAddr(addr));
+        const ids = v.docIds.slice(0, 8).map(id =>
+            `<span class="inline-block font-mono text-[10px] bg-sunken border border-line rounded px-1.5 py-0.5 mr-1 mb-1" title="${esc(id)}">${esc(shortId(id))}</span>`).join('');
+        const more = v.docIds.length > 8 ? `<span class="text-[10px] text-faint">+${v.docIds.length - 8} khác</span>` : '';
+        return `<div class="flex items-start gap-3 py-2 border-b border-line last:border-0">
+            <div class="flex-1 min-w-0">
+                <div class="text-sm text-ink">${nameHtml}</div>
+                <div class="mt-1">${ids}${more}</div>
+            </div>
+            <span class="badge badge-accent shrink-0">${v.count} file</span>
+        </div>`;
+    }).join('');
+    Swal.fire({
+        title: `ĐÓNG DẤU NGÀY ${dateLbl}`, icon: 'info', width: 'min(560px, 92vw)',
+        html: `<p class="text-xs text-faint mb-2 text-left">${totalDay} tài liệu được đóng dấu — ${entries.length} ví tham gia</p><div class="text-left max-h-[50vh] overflow-y-auto custom-scrollbar">${rows}</div>`,
+        background: 'var(--panel)', color: 'var(--ink)', confirmButtonColor: 'var(--accent)', confirmButtonText: 'Đóng'
+    });
 }
 
 function renderSys() {
@@ -483,14 +540,19 @@ export function initDashboard(ctx) {
         _metrics = null; _added = []; _revoked = []; _batches = [];
         _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
         _errors = {}; _blockTs = {}; _latestBlock = null; _lastRefresh = 0;
+        _dayActors = null;
     }
     if (!_listenerBound) {
         _listenerBound = true;
         document.addEventListener('click', (e) => {
             const btn = e.target.closest('#tab-dashboard [data-act="dash-retry"]');
-            if (!btn) return;
-            const src = btn.dataset.src;
-            if (src) loadSource(src, SRC_TIMEOUT_MS);
+            if (btn) {
+                const src = btn.dataset.src;
+                if (src) loadSource(src, SRC_TIMEOUT_MS);
+                return;
+            }
+            const dayEl = e.target.closest && e.target.closest('#tab-dashboard [data-act="dash-day"]');
+            if (dayEl) showDayDetail(Number(dayEl.dataset.i));
         });
         // Vào tab dashboard → refresh (throttle 30s lo chi phí RPC)
         document.addEventListener('bdi:tab', (e) => {
@@ -523,5 +585,5 @@ export function resetDashboard() {
     _metrics = null; _added = []; _revoked = []; _batches = [];
     _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
     _errors = {}; _blockTs = {}; _latestBlock = null;
-    _lastRefresh = 0; _inflight = null;
+    _lastRefresh = 0; _inflight = null; _dayActors = null;
 }

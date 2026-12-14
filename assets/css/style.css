@@ -538,6 +538,13 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .clock-pill { display: none; }
 @media (min-width: 640px) { .clock-pill { display: flex; } }
 
+/* Biểu đồ dashboard: cột bấm được — click xem ai upload ngày đó */
+#dash-chart .bdi-bar { cursor: pointer; transition: opacity .12s ease; }
+#dash-chart .bdi-bar:hover { opacity: .72; }
+#dash-chart .bdi-dayhit { cursor: pointer; }
+/* Số trên đỉnh cột + nhãn trục không chặn click xuống hit-rect bên dưới */
+#dash-chart text { pointer-events: none; }
+
 /* ---------- Accent picker dots ---------- */
 
 .accent-dot {
