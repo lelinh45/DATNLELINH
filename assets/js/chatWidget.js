@@ -84,11 +84,20 @@ export function initChatWidget() {
     let open = false, lastAt = 0, msgs = [], pollTimer = null, sending = false;
     let fabVisible = false;
 
-    // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn). Kiểm tra mỗi 2s —
-    // đăng nhập/đăng xuất xảy ra trong cùng tab nên event 'storage' không bắn.
+    // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn). Trên index.html còn
+    // phải đã QUA màn login (app-container hiện) — JWT cũ còn hạn trong
+    // sessionStorage không được làm widget hiện trên trang đăng nhập.
+    // Kiểm tra mỗi 2s — đăng nhập/đăng xuất xảy ra trong cùng tab nên
+    // event 'storage' không bắn.
+    const appReady = () => {
+        const app = document.getElementById('app-container');
+        const login = document.getElementById('login-screen');
+        if (app && login) return !app.classList.contains('hidden') && login.classList.contains('hidden');
+        return true; // verify/partner không có màn login
+    };
     fab.style.display = 'none';
     setInterval(() => {
-        const ok = tokenValid();
+        const ok = tokenValid() && appReady();
         if (ok === fabVisible) return;
         fabVisible = ok;
         fab.style.display = ok ? 'flex' : 'none';
