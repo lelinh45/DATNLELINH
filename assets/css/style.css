@@ -553,6 +553,24 @@ tr.bdi-clickable { cursor: pointer; }
 #revoked-table-body tr.bdi-clickable:hover { background-color: var(--err-hover); }
 /* Ô tương tác trong dòng (checkbox, nút, link, ô đã có data-act) giữ hành vi riêng */
 
+/* Lịch chọn ngày trên dashboard (popup Swal) */
+.cal-nav {
+    width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+    border: 1px solid var(--line); background: var(--sunken); color: var(--muted);
+    font-size: 13px; line-height: 1; transition: all .12s ease;
+}
+.cal-nav:hover:not(:disabled) { color: var(--ink); border-color: var(--line-strong); }
+.cal-nav:disabled { opacity: .35; cursor: not-allowed; }
+.cal-day {
+    aspect-ratio: 1; border-radius: 8px; font-size: 11px; font-weight: 600;
+    color: var(--soft); background: transparent; transition: all .1s ease;
+    display: flex; align-items: center; justify-content: center;
+}
+.cal-day:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.cal-day:disabled { cursor: not-allowed; }
+.cal-day.cal-today { border: 1px solid var(--accent-line); color: var(--accent); }
+.cal-day.cal-sel { background: var(--accent); color: var(--accent-ink); border: none; }
+
 /* ---------- Accent picker dots ---------- */
 
 .accent-dot {

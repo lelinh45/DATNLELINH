@@ -264,7 +264,6 @@ async function renderFeed() {
 
 const DAY_MS = 86400000;
 const dayMid = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fmtD = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 
 // Block ↔ timestamp: binary search trên provider.getBlock — ~log2(block)
@@ -449,20 +448,22 @@ async function renderChart() {
     { const { x, txt } = xLabel(CHART_DAYS - 1);
       labels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1" opacity="0.5"/>` +
         `<text x="${x.toFixed(1)}" y="${H - 4}" font-size="9" fill="var(--faint)" text-anchor="middle">${txt}</text>`; }
+    const navBtn = (act, icon, dis, title) =>
+        `<button type="button" data-act="${act}" ${dis ? 'disabled' : ''} class="absolute top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full border border-line bg-panel text-muted hover:text-ink hover:border-line-strong transition disabled:opacity-40 disabled:cursor-not-allowed text-xs shadow-sm ${act === 'dash-prev' ? 'left-0.5' : 'right-0.5'}" title="${title}"><i class="fa-solid ${icon} text-[10px]"></i></button>`;
     box.innerHTML = `
-        <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+        <div class="flex items-center justify-between gap-2 mb-1">
             <span class="text-[11px] text-faint">${total} tài liệu · ${fmtD(winStart)} – ${fmtD(winEnd)} · cao nhất ${max}/ngày</span>
-            <div class="flex items-center gap-1.5">
-                <button type="button" data-act="dash-prev" ${canPrev ? '' : 'disabled'} class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-ink hover:border-line-strong transition disabled:opacity-40 disabled:cursor-not-allowed text-xs" title="Lùi 7 ngày"><i class="fa-solid fa-chevron-left text-[10px]"></i></button>
-                <button type="button" data-act="dash-cal" class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-accent hover:border-accent-line transition text-xs" title="Chọn ngày cụ thể"><i class="fa-regular fa-calendar"></i></button>
-                <button type="button" data-act="dash-next" ${canNext ? '' : 'disabled'} class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-ink hover:border-line-strong transition disabled:opacity-40 disabled:cursor-not-allowed text-xs" title="Tiến 7 ngày"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
-            </div>
+            <button type="button" data-act="dash-cal" class="w-7 h-7 rounded-md border border-line bg-panel text-muted hover:text-accent hover:border-accent-line transition text-xs shrink-0" title="Chọn ngày cụ thể"><i class="fa-regular fa-calendar"></i></button>
         </div>
+        <div class="relative">
         <svg viewBox="0 0 ${W} ${H}" class="w-full" style="height:120px" role="img" aria-label="Biểu đồ đóng dấu 30 ngày">
             ${grid}
             <line x1="${padL}" y1="${padT + plotH}" x2="${W - 4}" y2="${padT + plotH}" stroke="var(--line-strong)" stroke-width="1"/>
             ${dayHits}${bars}${labels}
-        </svg>`;
+        </svg>
+        ${navBtn('dash-prev', 'fa-chevron-left', !canPrev, 'Lùi 7 ngày')}
+        ${navBtn('dash-next', 'fa-chevron-right', !canNext, 'Tiến 7 ngày')}
+        </div>`;
 }
 
 // Click vào cột ngày trên biểu đồ → ai upload bao nhiêu tài liệu ngày đó.
@@ -553,23 +554,12 @@ async function shiftWindow(dir) {
     renderChart();
 }
 
-// 📅 : chọn ngày → cửa sổ 30 ngày căn ngày đó ở giữa + highlight cột.
-async function pickChartDate() {
-    const bounds = await dataDayBounds();
+// Áp dụng ngày được chọn: cửa sổ 30 ngày căn ngày đó ở giữa + highlight cột.
+function applyChartDate(picked) {
+    const bounds = _dayBounds;
     const todayMid = dayMid(new Date());
     const maxEnd = bounds ? bounds.max : todayMid;
     const minD = bounds ? bounds.min : maxEnd;
-    const { value } = await Swal.fire({
-        title: 'Chọn ngày xem biểu đồ',
-        input: 'date',
-        inputAttributes: { min: isoLocal(minD), max: isoLocal(maxEnd) },
-        inputValue: isoLocal(_winEnd || maxEnd),
-        background: 'var(--panel)', color: 'var(--ink)',
-        confirmButtonColor: 'var(--accent)', confirmButtonText: 'Xem', showCancelButton: true, cancelButtonText: 'Hủy'
-    });
-    if (!value) return;
-    const picked = dayMid(new Date(value + 'T00:00:00'));
-    // Căn picked ở index 14 (giữa cửa sổ 30 ngày): end = picked + 15 ngày
     let end = new Date(picked.getTime() + (CHART_DAYS - 1 - 14) * DAY_MS);
     if (end > maxEnd) end = maxEnd;
     if (end.getTime() - (CHART_DAYS - 1) * DAY_MS < minD.getTime()) {
@@ -579,6 +569,81 @@ async function pickChartDate() {
     const idx = CHART_DAYS - 1 - Math.floor((end - picked) / DAY_MS);
     _winFocus = (idx >= 0 && idx < CHART_DAYS) ? idx : -1;
     renderChart();
+}
+
+// 📅 : lịch dạng ô vuông thật — lưới 30/31 ngày, header có ‹ › đổi tháng
+// và « » nhảy năm; ngày ngoài biên data bị disable.
+async function showChartCalendar() {
+    const bounds = await dataDayBounds();
+    const todayMid = dayMid(new Date());
+    const maxEnd = bounds ? bounds.max : todayMid;
+    const minD = bounds ? bounds.min : maxEnd;
+    const minMonth = minD.getFullYear() * 12 + minD.getMonth();
+    const maxMonth = maxEnd.getFullYear() * 12 + maxEnd.getMonth();
+    let viewY = (_winEnd || maxEnd).getFullYear();
+    let viewM = (_winEnd || maxEnd).getMonth();
+    let picked = _winEnd || maxEnd;
+    const WD = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    const tMid = dayMid(new Date());
+
+    const renderGrid = () => {
+        const grid = document.getElementById('cal-grid');
+        const label = document.getElementById('cal-label');
+        if (!grid || !label) return;
+        label.textContent = `Tháng ${viewM + 1} năm ${viewY}`;
+        const first = new Date(viewY, viewM, 1);
+        const lead = (first.getDay() + 6) % 7; // T2=0 … CN=6
+        const daysIn = new Date(viewY, viewM + 1, 0).getDate();
+        const selT = picked.getTime();
+        let html = WD.map(w => `<span class="text-center text-[9px] font-bold text-faint py-0.5">${w}</span>`).join('');
+        for (let i = 0; i < lead; i++) html += '<span></span>';
+        for (let d = 1; d <= daysIn; d++) {
+            const dt = new Date(viewY, viewM, d);
+            const t = dt.getTime();
+            const out = t < minD.getTime() || t > maxEnd.getTime();
+            const isSel = t === selT, isToday = t === tMid.getTime();
+            html += `<button type="button" data-cal-day="${t}" ${out ? 'disabled' : ''}
+                class="cal-day ${isSel ? 'cal-sel' : ''} ${isToday && !isSel ? 'cal-today' : ''} ${out ? 'opacity-30' : ''}">${d}</button>`;
+        }
+        grid.innerHTML = html;
+        // Trạng thái nút nav tháng/năm theo biên data
+        const mi = viewY * 12 + viewM;
+        const setDis = (id, dis) => { const b = document.getElementById(id); if (b) b.disabled = dis; };
+        setDis('cal-prev-m', mi - 1 < minMonth); setDis('cal-next-m', mi + 1 > maxMonth);
+        setDis('cal-prev-y', viewY * 12 < minMonth); setDis('cal-next-y', (viewY + 1) * 12 + 11 > maxMonth);
+    };
+
+    const { isConfirmed } = await Swal.fire({
+        title: 'CHỌN NGÀY XEM BIỂU ĐỒ',
+        width: 'min(340px, 92vw)',
+        html: `<div class="text-left">
+            <div class="flex items-center justify-between gap-1 mb-2">
+                <button type="button" id="cal-prev-y" class="cal-nav" title="Năm trước">«</button>
+                <button type="button" id="cal-prev-m" class="cal-nav" title="Tháng trước">‹</button>
+                <span id="cal-label" class="text-sm font-bold text-ink flex-1 text-center"></span>
+                <button type="button" id="cal-next-m" class="cal-nav" title="Tháng sau">›</button>
+                <button type="button" id="cal-next-y" class="cal-nav" title="Năm sau">»</button>
+            </div>
+            <div id="cal-grid" class="grid grid-cols-7 gap-1"></div>
+        </div>`,
+        showCancelButton: true, confirmButtonText: 'Xem ngày này', cancelButtonText: 'Hủy',
+        background: 'var(--panel)', color: 'var(--ink)', confirmButtonColor: 'var(--accent)',
+        didOpen: () => {
+            const grid = document.getElementById('cal-grid');
+            grid?.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-cal-day]');
+                if (!b || b.disabled) return;
+                picked = new Date(Number(b.dataset.calDay));
+                renderGrid();
+            });
+            document.getElementById('cal-prev-m')?.addEventListener('click', () => { viewM--; if (viewM < 0) { viewM = 11; viewY--; } renderGrid(); });
+            document.getElementById('cal-next-m')?.addEventListener('click', () => { viewM++; if (viewM > 11) { viewM = 0; viewY++; } renderGrid(); });
+            document.getElementById('cal-prev-y')?.addEventListener('click', () => { viewY--; renderGrid(); });
+            document.getElementById('cal-next-y')?.addEventListener('click', () => { viewY++; renderGrid(); });
+            renderGrid();
+        }
+    });
+    if (isConfirmed) applyChartDate(picked);
 }
 
 function renderSys() {
@@ -713,7 +778,7 @@ export function initDashboard(ctx) {
                 const a = navEl.dataset.act;
                 if (a === 'dash-prev') shiftWindow(-1);
                 else if (a === 'dash-next') shiftWindow(1);
-                else pickChartDate();
+                else showChartCalendar();
             }
         });
         // Vào tab dashboard → refresh (throttle 30s lo chi phí RPC)
