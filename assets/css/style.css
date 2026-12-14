@@ -521,14 +521,14 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .card { transition: box-shadow .2s ease, transform .2s ease; }
 .card:hover { box-shadow: var(--raised-shadow-lg); transform: translateY(-1px); }
 
-/* SweetAlert dialog vào mềm hơn */
-.swal2-popup { animation: bdi-pop .22s ease both !important; }
+/* SweetAlert: KHÔNG custom animation — SweetAlert2 đã có sẵn
+   animation mở/đóng; đè lên sẽ làm popup không gỡ được khi bấm OK. */
 
 /* Tôn trọng người dùng tắt chuyển động */
 @media (prefers-reduced-motion: reduce) {
     #app-container [id^="tab-"]:not(.hidden),
     #notif-dropdown:not(.hidden), #pending-dropdown:not(.hidden),
-    .swal2-popup, .bdi-skel { animation: none !important; }
+    .bdi-skel { animation: none !important; }
     .card, .btn { transition: none !important; }
     .card:hover { transform: none; }
 }
