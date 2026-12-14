@@ -656,16 +656,39 @@ async function showChartCalendar() {
                 class="cal-day ${isSel ? 'cal-sel' : ''} ${isToday && !isSel ? 'cal-today' : ''} ${out ? 'opacity-30' : ''}">${d}</button>`;
         }
         grid.innerHTML = html;
+        // mũi tên ‹ › disable khi view đã chạm biên data
+        const cur = viewY * 12 + viewM;
+        const lo = minD.getFullYear() * 12 + minD.getMonth();
+        const hi = maxEnd.getFullYear() * 12 + maxEnd.getMonth();
+        const pv = document.getElementById('cal-prev'), nx = document.getElementById('cal-next');
+        if (pv) pv.disabled = cur <= lo;
+        if (nx) nx.disabled = cur >= hi;
+    };
+
+    const stepMonth = (dir) => {
+        let y = viewY, m = viewM + dir;
+        if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+        const lo = minD.getFullYear() * 12 + minD.getMonth();
+        const hi = maxEnd.getFullYear() * 12 + maxEnd.getMonth();
+        const next = y * 12 + m;
+        if (next < lo || next > hi) return;
+        viewY = y; viewM = m;
+        const sm = document.getElementById('cal-sel-m'), sy = document.getElementById('cal-sel-y');
+        if (sm) sm.value = viewM;
+        if (sy) sy.value = viewY;
+        renderGrid();
     };
 
     const { isConfirmed } = await Swal.fire({
         title: 'CHỌN NGÀY',
         width: 'min(300px, 92vw)',
         html: `<div class="text-left">
-            <div class="flex gap-1.5 mb-2">
-                <select id="cal-sel-m" class="cal-sel">${MONTHS.map((m, i) => `<option value="${i}" ${i === viewM ? 'selected' : ''}>${m}</option>`).join('')}</select>
-                <select id="cal-sel-y" class="cal-sel">${Array.from({ length: maxEnd.getFullYear() - minD.getFullYear() + 1 }, (_, i) => minD.getFullYear() + i)
+            <div class="flex items-center gap-1 mb-2">
+                <button type="button" id="cal-prev" class="cal-nav" title="Tháng trước">‹</button>
+                <select id="cal-sel-m" class="cal-sel flex-1">${MONTHS.map((m, i) => `<option value="${i}" ${i === viewM ? 'selected' : ''}>${m}</option>`).join('')}</select>
+                <select id="cal-sel-y" class="cal-sel flex-1">${Array.from({ length: maxEnd.getFullYear() - minD.getFullYear() + 1 }, (_, i) => minD.getFullYear() + i)
                     .map(y => `<option value="${y}" ${y === viewY ? 'selected' : ''}>${y}</option>`).join('')}</select>
+                <button type="button" id="cal-next" class="cal-nav" title="Tháng sau">›</button>
             </div>
             <div id="cal-grid" class="grid grid-cols-7 gap-0.5"></div>
         </div>`,
@@ -681,6 +704,8 @@ async function showChartCalendar() {
             });
             document.getElementById('cal-sel-m')?.addEventListener('change', (e) => { viewM = Number(e.target.value); renderGrid(); });
             document.getElementById('cal-sel-y')?.addEventListener('change', (e) => { viewY = Number(e.target.value); renderGrid(); });
+            document.getElementById('cal-prev')?.addEventListener('click', () => stepMonth(-1));
+            document.getElementById('cal-next')?.addEventListener('click', () => stepMonth(1));
             renderGrid();
         }
     });
