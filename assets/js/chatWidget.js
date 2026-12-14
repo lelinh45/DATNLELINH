@@ -108,7 +108,7 @@ export function initChatWidget() {
 
     const renderMsgs = () => {
         if (!msgs.length) {
-            body.innerHTML = '<div class="chat-empty">Chưa có tin nhắn — hãy hỏi bất cứ điều gì về hệ thống.</div>';
+            body.innerHTML = '<div class="chat-empty">Chưa có tin nhắn — nhắn cho đội ngũ hỗ trợ tại đây.</div>';
             return;
         }
         body.innerHTML = msgs.map(m => `
