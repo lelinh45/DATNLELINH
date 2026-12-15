@@ -674,6 +674,7 @@ tr.bdi-clickable { cursor: pointer; }
     cursor: pointer; transition: filter .12s ease;
 }
 .chat-chip:hover { filter: brightness(1.05); }
+.chat-chips-bottom { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); flex: none; }
 /* Hộp thư hỗ trợ trong widget (staff): danh sách hội thoại + nút quay lại */
 .chat-conv {
     display: block; width: 100%; text-align: left; padding: 8px 10px;

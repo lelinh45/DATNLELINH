@@ -239,7 +239,11 @@ export function initChatWidget() {
             bindChips();
             return;
         }
-        body.innerHTML = msgs.map(bubbleHtml).join('');
+        // Chế độ bot: ghim hàng chip gợi ý dưới đáy sau MỌI câu trả lời —
+        // user bấm câu khác mà không cần gõ lại từ đầu
+        body.innerHTML = msgs.map(bubbleHtml).join('')
+            + (mode === 'bot' ? `<div class="chat-chips chat-chips-bottom">${chipSet.map(c => `<button type="button" class="chat-chip" data-faq="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : '');
+        bindChips();
         scrollDown();
     };
 
