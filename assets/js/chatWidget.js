@@ -3,11 +3,13 @@ import { matchFaq, FAQ_CHIPS } from './chatFaq.js?v=20261231';
 
 // =====================================================================
 // WIDGET HỖ TRỢ nổi (góc phải dưới) — index/verify/partner.
-// - FAB chỉ hiện khi đã đăng nhập ví (JWT còn hạn) VÀ không phải admin
-//   (admin trả lời qua trang "Hỗ Trợ Trực Tuyến", không tự chat với mình).
-// - Mặc định là BOT FAQ: trả lời nhanh câu hỏi thường gặp, không lưu DB.
-//   Không khớp FAQ hoặc bấm "Gặp hỗ trợ viên" → chuyển sang chat thật với admin.
-// - Chat thật: polling 5s khi panel mở, tải dần qua ?after=.
+// - 2 nút tròn: 🎧 Hỗ trợ trực tuyến (chat thật với admin/quản lý) và
+//   🤖 Bot (FAQ + tra cứu tài liệu + Gemini).
+// - FAB chỉ hiện khi đã đăng nhập ví (JWT còn hạn) VÀ không phải
+//   admin/quản lý (họ trả lời qua trang "Hỗ Trợ Trực Tuyến").
+// - 1 panel dùng chung: mode 'bot' trả lời tự động không lưu DB;
+//   mode 'live' chat thật, polling 5s khi panel mở, tải dần qua ?after=.
+//   Bot miss / bấm "Gặp hỗ trợ viên" / nút 🎧 → chuyển sang mode 'live'.
 // =====================================================================
 
 const POLL_MS = 5000;
@@ -45,19 +47,15 @@ const fmtTime = (ms) => {
 };
 
 export function initChatWidget() {
-    if (document.getElementById('chat-fab')) return; // tránh nhân đôi nếu gọi 2 lần
+    if (document.getElementById('chat-widget')) return; // tránh nhân đôi nếu gọi 2 lần
 
     const root = document.createElement('div');
     root.id = 'chat-widget';
     root.innerHTML = `
-        <button type="button" id="chat-fab" title="Hỗ trợ trực tuyến" aria-label="Mở chat hỗ trợ">
-            <i class="fa-solid fa-headset"></i>
-            <span id="chat-dot" class="chat-dot hidden"></span>
-        </button>
         <div id="chat-panel" class="hidden">
             <div class="chat-head">
                 <div class="chat-head-txt">
-                    <b>Hỗ trợ hệ thống</b>
+                    <b id="chat-title">Trợ lý ảo</b>
                     <span id="chat-status">Đang kết nối…</span>
                 </div>
                 <button type="button" id="chat-close" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
@@ -72,57 +70,72 @@ export function initChatWidget() {
                 <input id="chat-input" type="text" maxlength="2000" placeholder="Nhập tin nhắn…" autocomplete="off">
                 <button type="button" id="chat-send" title="Gửi"><i class="fa-solid fa-paper-plane"></i></button>
             </div>
-        </div>`;
+        </div>
+        <button type="button" id="chat-fab-live" title="Hỗ trợ trực tuyến" aria-label="Mở chat hỗ trợ trực tuyến">
+            <i class="fa-solid fa-headset"></i>
+            <span id="chat-dot" class="chat-dot hidden"></span>
+        </button>
+        <button type="button" id="chat-fab-bot" title="Trợ lý ảo" aria-label="Mở trợ lý ảo">
+            <i class="fa-solid fa-robot"></i>
+        </button>`;
     document.body.appendChild(root);
 
-    const fab = document.getElementById('chat-fab');
     const panel = document.getElementById('chat-panel');
     const body = document.getElementById('chat-body');
+    const titleEl = document.getElementById('chat-title');
     const statusEl = document.getElementById('chat-status');
     const hintEl = document.getElementById('chat-login-hint');
     const inputRow = document.getElementById('chat-input-row');
     const input = document.getElementById('chat-input');
     const escBtn = document.getElementById('chat-escalate');
+    const fabLive = document.getElementById('chat-fab-live');
+    const fabBot = document.getElementById('chat-fab-bot');
+    const fabs = [fabLive, fabBot];
 
     let open = false, lastAt = 0, msgs = [], pollTimer = null, sending = false;
-    let mode = 'bot';           // 'bot' = FAQ tự động | 'admin' = chat thật với admin
+    let mode = 'bot';           // 'bot' = trợ lý ảo | 'live' = chat thật với admin/quản lý
+    let openVia = 'bot';        // nút FAB đã mở panel — để highlight đúng nút
     let localSeq = 0;
     let fabVisible = false, adminUser = false, adminProbed = false;
     let lastAddr = '';          // phát hiện đổi ví trong cùng tab (storage event không bắn same-tab)
 
-    // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn) và không phải admin.
-    // Trên index.html còn phải đã QUA màn login (app-container hiện).
+    // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn) và không phải
+    // admin/quản lý. Trên index.html còn phải đã QUA màn login.
     const appReady = () => {
         const app = document.getElementById('app-container');
         const login = document.getElementById('login-screen');
         if (app && login) return !app.classList.contains('hidden') && login.classList.contains('hidden');
         return true; // verify/partner không có màn login
     };
-    fab.style.display = 'none';
+    fabs.forEach(f => { f.style.display = 'none'; });
     setInterval(() => {
         const addr = (sessionStorage.getItem('bdi_addr') || '').toLowerCase();
         if (addr !== lastAddr) { // đổi ví/đăng xuất-đăng nhập trong cùng tab
             lastAddr = addr;
             adminProbed = false; adminUser = false;
-            msgs = []; lastAt = 0; mode = 'bot';
+            msgs = []; lastAt = 0; mode = 'bot'; openVia = 'bot';
             if (open) refresh(true);
         }
         const ok = tokenValid() && appReady() && !adminUser;
         if (ok === fabVisible) return;
         fabVisible = ok;
-        fab.style.display = ok ? 'flex' : 'none';
+        fabs.forEach(f => { f.style.display = ok ? 'flex' : 'none'; });
         if (!ok) { msgs = []; lastAt = 0; closePanel(); }
     }, 2000);
 
-    // Phát hiện admin 1 lần mỗi phiên: admin gọi được /conversations (200),
-    // user thường bị 403 → admin không thấy widget (họ trả lời ở trang Hỗ Trợ).
+    // Phát hiện admin/quản lý 1 lần mỗi phiên: staff gọi được /conversations
+    // (200), user thường bị 403 → staff không thấy widget (họ trả lời ở trang Hỗ Trợ).
     const probeAdmin = async () => {
         if (adminProbed || adminUser) return;
         adminProbed = true;
         try {
             await api('/chat/conversations');
             adminUser = true;
-            if (fabVisible) { fabVisible = false; fab.style.display = 'none'; closePanel(); }
+            if (fabVisible) {
+                fabVisible = false;
+                fabs.forEach(f => { f.style.display = 'none'; });
+                closePanel();
+            }
         } catch { /* 403/lỗi mạng → coi như user thường */ }
     };
 
@@ -136,13 +149,19 @@ export function initChatWidget() {
     const welcomeHtml = () => `
         <div class="chat-welcome">
             <i class="fa-solid fa-robot"></i>
-            <p>Xin chào! Mình là trợ lý ảo — trả lời nhanh các câu hỏi thường gặp.<br>Cần gặp người thật? Bấm <b>Gặp hỗ trợ viên</b>.</p>
+            <p>Xin chào! Mình là trợ lý ảo — trả lời nhanh các câu hỏi thường gặp và tra cứu tài liệu.<br>Cần gặp người thật? Bấm <b>Gặp hỗ trợ viên</b>.</p>
             <div class="chat-chips">${FAQ_CHIPS.map(c => `<button type="button" class="chat-chip" data-faq="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+        </div>`;
+
+    const liveEmptyHtml = () => `
+        <div class="chat-welcome">
+            <i class="fa-solid fa-headset"></i>
+            <p>Đây là kênh <b>hỗ trợ trực tuyến</b> — nhắn tin, đội ngũ hỗ trợ sẽ trả lời sớm nhất có thể.</p>
         </div>`;
 
     const renderMsgs = () => {
         if (!msgs.length) {
-            body.innerHTML = welcomeHtml();
+            body.innerHTML = mode === 'bot' ? welcomeHtml() : liveEmptyHtml();
             bindChips();
             return;
         }
@@ -181,27 +200,37 @@ export function initChatWidget() {
         }
     };
 
+    const applyModeUI = () => {
+        titleEl.textContent = mode === 'bot' ? 'Trợ lý ảo' : 'Hỗ trợ trực tuyến';
+        escBtn.classList.toggle('hidden', mode !== 'bot');
+        fabs.forEach(f => f.classList.toggle('chat-fab-open', f === (openVia === 'live' ? fabLive : fabBot)));
+        if (!msgs.length) renderMsgs();
+    };
+
     const setAuthUI = (ok) => {
-        statusEl.textContent = mode === 'admin' ? 'Admin sẽ trả lời sớm nhất có thể' : 'Trợ lý ảo — sẵn sàng hỗ trợ';
+        statusEl.textContent = mode === 'live' ? 'Đội ngũ hỗ trợ sẽ trả lời sớm nhất' : 'Trợ lý ảo — sẵn sàng hỗ trợ';
         hintEl.classList.toggle('hidden', ok);
         inputRow.classList.toggle('hidden', !ok);
         body.classList.toggle('hidden', !ok);
-        escBtn.classList.toggle('hidden', mode !== 'bot');
     };
 
-    const toAdminMode = () => {
-        if (mode === 'admin') return;
-        mode = 'admin';
+    const toLiveMode = () => {
+        if (mode === 'live') return;
+        mode = 'live';
+        openVia = 'live';
+        applyModeUI();
         setAuthUI(true);
         statusEl.textContent = 'Đang kết nối hỗ trợ viên…';
         // báo nhẹ trong khung chat để user biết đã chuyển kênh
-        pushLocal('bot-local', 'Bạn đang chat với hỗ trợ viên — tin nhắn sẽ được admin trả lời.');
+        pushLocal('bot-local', 'Bạn đang chat với hỗ trợ viên — tin nhắn sẽ được đội ngũ hỗ trợ trả lời.');
     };
 
-    const openPanel = async () => {
+    const openPanel = async (via) => {
+        // Nút bot chỉ mở chế độ bot nếu chưa từng chuyển sang live;
+        // đã gặp hỗ trợ viên rồi thì mọi nút đều tiếp tục kênh live.
+        if (via === 'live' || mode === 'live') toLiveMode(); else { mode = 'bot'; openVia = 'bot'; applyModeUI(); }
         open = true;
         panel.classList.remove('hidden');
-        fab.classList.add('chat-fab-open');
         setAuthUI(tokenValid());
         await refresh(true);
         if (!pollTimer) pollTimer = setInterval(() => { if (open) refresh(); }, POLL_MS);
@@ -210,17 +239,18 @@ export function initChatWidget() {
     const closePanel = () => {
         open = false;
         panel.classList.add('hidden');
-        fab.classList.remove('chat-fab-open');
+        fabs.forEach(f => f.classList.remove('chat-fab-open'));
         if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     };
 
-    fab.addEventListener('click', () => open ? closePanel() : openPanel());
+    fabLive.addEventListener('click', () => open ? closePanel() : openPanel('live'));
+    fabBot.addEventListener('click', () => open ? closePanel() : openPanel('bot'));
     document.getElementById('chat-close').addEventListener('click', closePanel);
     escBtn.addEventListener('click', () => {
-        // Báo admin biết user muốn gặp người — server tạo notification cho ADMIN/QUẢN LÝ
+        // Báo admin/quản lý biết user muốn gặp người — server tạo notification
         const t = input.value.trim();
         api('/chat/escalate', { method: 'POST', body: JSON.stringify(t ? { text: t } : {}) }).catch(() => {});
-        toAdminMode();
+        toLiveMode();
         input.focus();
     });
 
@@ -240,7 +270,7 @@ export function initChatWidget() {
         if (!text || sending) return;
 
         // Chế độ bot: FAQ từ khóa trước (tức thì) → miss thì hỏi bot AI
-        // (tra cứu tài liệu + Gemini) → bí thì chuyển sang chat admin
+        // (tra cứu tài liệu + Gemini) → bí thì chuyển sang chat người thật
         if (mode === 'bot') {
             const hit = matchFaq(text);
             if (hit && hit.answer) {
@@ -262,7 +292,7 @@ export function initChatWidget() {
                     return;
                 }
             }
-            toAdminMode(); // FAQ bảo gặp admin / AI bí / API lỗi → kênh người thật
+            toLiveMode(); // FAQ bảo gặp admin / AI bí / API lỗi → kênh người thật
         }
 
         sending = true;
@@ -285,7 +315,7 @@ export function initChatWidget() {
 
     // Đổi ví/đăng xuất trong tab → reset state, poll lại từ đầu
     window.addEventListener('storage', (e) => {
-        if (e.key === 'bdi_jwt' || e.key === 'bdi_addr') { msgs = []; lastAt = 0; mode = 'bot'; if (open) refresh(true); }
+        if (e.key === 'bdi_jwt' || e.key === 'bdi_addr') { msgs = []; lastAt = 0; mode = 'bot'; openVia = 'bot'; if (open) refresh(true); }
     });
 }
 
