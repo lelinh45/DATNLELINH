@@ -268,11 +268,14 @@ export function initChatWidget() {
 
     fabLive.addEventListener('click', () => {
         // Staff (QUẢN LÝ/ADMIN) bấm 🎧 → tới thẳng trang "Hỗ Trợ Trực Tuyến"
-        // để trả lời hội thoại (index.html có nav-support + switchUI).
-        // Trên verify/partner không có trang đó → fallback mở widget live.
-        if (staffUser) {
-            const nav = document.getElementById('nav-support');
-            if (nav) { closePanel(); nav.click(); return; }
+        // để trả lời hội thoại. Trang không còn menu sidebar nên gọi switchUI
+        // trực tiếp. Trên verify/partner không có trang đó → fallback widget live.
+        if (staffUser && typeof switchUI === 'function' && document.getElementById('tab-support')) {
+            closePanel();
+            switchUI('tab-support');
+            const title = document.getElementById('page-title');
+            if (title) title.innerText = 'Hỗ Trợ Trực Tuyến';
+            return;
         }
         open ? closePanel() : openPanel('live');
     });

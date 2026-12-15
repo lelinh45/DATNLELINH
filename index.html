@@ -155,10 +155,6 @@ tailwind.config = { theme: { extend: {
                 <i class="fa-solid fa-key w-5 text-center"></i>
                 <span class="font-medium text-sm">Quản Lý API Keys</span>
               </a>
-              <a href="#" id="nav-support" onclick="switchUI('tab-support', this)" class="menu-item" style="display:none">
-                <i class="fa-solid fa-headset w-5 text-center"></i>
-                <span class="font-medium text-sm">Hỗ Trợ Trực Tuyến</span>
-              </a>
               <a href="#" id="nav-rpc" onclick="switchUI('tab-rpc', this)" class="menu-item">
                 <i class="fa-solid fa-network-wired w-5 text-center"></i>
                 <span class="font-medium text-sm">Cấu Hình Node RPC</span>
@@ -1039,8 +1035,8 @@ tailwind.config = { theme: { extend: {
     </div>
 
     <!-- Nạp Controller Module ES6 -->
-    <script type="module" src="assets/js/main.js?v=20261216"></script>
-    <script type="module" src="assets/js/chatWidget.js?v=20261219"></script>
+    <script type="module" src="assets/js/main.js?v=20261220"></script>
+    <script type="module" src="assets/js/chatWidget.js?v=20261220"></script>
     <script>
     function switchUI(tabId, clickedElement) {
         const allTabs = ['tab-pending', 'tab-dashboard', 'tab-upload', 'tab-verify', 'tab-history', 'tab-revoked', 'tab-roles', 'tab-apikeys', 'tab-support', 'tab-rpc', 'tab-settings'];
