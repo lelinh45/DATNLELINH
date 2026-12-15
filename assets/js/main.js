@@ -1361,6 +1361,7 @@ function exitGuestMode() {
     if (stats) stats.style.display = '';
     document.getElementById('tab-pending')?.classList.add('hidden');
     document.getElementById('viewer-banner')?.classList.add('hidden');
+    syncSupportNav();
 }
 
 // Kiểm tra quyền on-chain của ví: trả 0-3, null khi RPC lỗi (fail-open để
@@ -1383,6 +1384,7 @@ function startGuestUnlockPoll(account) {
                 window.__isAdminWallet = rank === 3;
                 window.__bdiRank = rank;
                 document.getElementById('ltab-partner')?.classList.toggle('hidden', rank !== 3);
+                syncSupportNav();
                 Swal.fire({ title: 'Đã được cấp quyền!', text: 'Admin vừa cấp quyền cho ví của bạn. Hệ thống đã mở đầy đủ chức năng.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)' });
                 switchUI('tab-dashboard', document.getElementById('nav-dashboard'));
                 ensureDashboardInit(account, rank);
@@ -1448,6 +1450,7 @@ async function connectWallet() {
         window.__isAdminWallet = myRank === 3;
         window.__bdiRank = myRank ?? 0;
         document.getElementById('ltab-partner')?.classList.toggle('hidden', myRank !== 3);
+        syncSupportNav();
         let me = null;
         if (myRank === 0) {
             try { me = await ApiService.getMyWallet(); } catch (e) {}
@@ -3524,6 +3527,13 @@ async function refreshSupport() {
             _supRenderMsgs();
         }
     } catch (e) { /* admin mất quyền/phiên hết hạn → bỏ qua êm */ }
+}
+
+// Menu "Hỗ Trợ Trực Tuyến" chỉ dành cho QUẢN LÝ (rank 2) trở lên —
+// nav-support ẩn mặc định trong HTML, hiện lại khi rank đủ.
+function syncSupportNav() {
+    const el = document.getElementById('nav-support');
+    if (el) el.style.display = (window.__bdiRank ?? 0) >= 2 ? '' : 'none';
 }
 
 async function loadSupport() {

@@ -155,7 +155,7 @@ tailwind.config = { theme: { extend: {
                 <i class="fa-solid fa-key w-5 text-center"></i>
                 <span class="font-medium text-sm">Quản Lý API Keys</span>
               </a>
-              <a href="#" id="nav-support" onclick="switchUI('tab-support', this)" class="menu-item">
+              <a href="#" id="nav-support" onclick="switchUI('tab-support', this)" class="menu-item" style="display:none">
                 <i class="fa-solid fa-headset w-5 text-center"></i>
                 <span class="font-medium text-sm">Hỗ Trợ Trực Tuyến</span>
               </a>
@@ -635,7 +635,7 @@ tailwind.config = { theme: { extend: {
                                 Chỉ tài khoản <b>ADMIN</b> hoặc <b>QUẢN LÝ</b> mới xem và trả lời hội thoại hỗ trợ.
                             </div>
                             <div id="support-main" class="hidden flex-1 min-h-0 flex gap-3">
-                                <div class="w-1/3 shrink-0 flex flex-col min-h-0 bg-sunken border border-line rounded-md overflow-hidden">
+                                <div class="w-1/4 shrink-0 flex flex-col min-h-0 bg-sunken border border-line rounded-md overflow-hidden">
                                     <div class="px-4 py-2.5 border-b border-line bg-panel text-sm font-bold text-ink flex items-center gap-2">
                                         <i class="fa-solid fa-comments text-accent"></i> Hội thoại
                                     </div>
@@ -1039,7 +1039,7 @@ tailwind.config = { theme: { extend: {
     </div>
 
     <!-- Nạp Controller Module ES6 -->
-    <script type="module" src="assets/js/main.js?v=20261215"></script>
+    <script type="module" src="assets/js/main.js?v=20261216"></script>
     <script type="module" src="assets/js/chatWidget.js?v=20261215"></script>
     <script>
     function switchUI(tabId, clickedElement) {
