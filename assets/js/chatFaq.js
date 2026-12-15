@@ -13,9 +13,7 @@ export const FAQ_CHIPS_BASIC = [
     'Cách tải tài liệu lên hệ thống?',
     'Làm sao xác thực một file?',
     'Xem sổ cái / lịch sử tài liệu ở đâu?',
-    'Tài liệu của tôi bị thu hồi thì sao?',
     'Ví của tôi bị khóa thì sao?',
-    'Tôi đổi ví / đăng nhập ví khác',
     'Gặp hỗ trợ viên'
 ];
 
@@ -24,8 +22,6 @@ export const FAQ_CHIPS_BASIC = [
 export const FAQ_CHIPS_VIEWER = [
     'Làm sao xác thực một file?',
     'Xem sổ cái / lịch sử tài liệu ở đâu?',
-    'Tài liệu bị thu hồi thì sao?',
-    'Tôi đổi ví / đăng nhập ví khác',
     'Ví của tôi bị khóa thì sao?',
     'Gặp hỗ trợ viên'
 ];
@@ -34,8 +30,6 @@ export const FAQ_CHIPS_STAFF = [
     ...FAQ_CHIPS_BASIC.slice(0, -1), // bỏ chip escalate, thêm nhóm quản trị rồi nối lại cuối
     'Các vai trò & phân quyền trong hệ thống?',
     'Tài liệu có phiên bản, hết hạn không?',
-    'Tài liệu cần nhiều chữ ký?',
-    'Quản lý phiên đăng nhập thiết bị?',
     'Gặp hỗ trợ viên'
 ];
 
