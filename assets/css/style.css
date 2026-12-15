@@ -598,10 +598,10 @@ tr.bdi-clickable { cursor: pointer; }
 }
 
 /* ---------- Widget chat hỗ trợ nổi ---------- */
-#chat-widget { position: fixed; right: 20px; bottom: 20px; z-index: 300; font-family: inherit; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+#chat-widget { position: fixed; right: 16px; bottom: 16px; z-index: 300; font-family: inherit; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 #chat-fab-live, #chat-fab-bot {
-    width: 52px; height: 52px; border-radius: 50%; border: none; cursor: pointer;
-    background: var(--accent); color: var(--accent-ink); font-size: 20px;
+    width: 42px; height: 42px; border-radius: 50%; border: none; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink); font-size: 16px;
     box-shadow: 0 6px 20px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center;
     transition: transform .15s ease; position: relative;
 }
@@ -609,13 +609,13 @@ tr.bdi-clickable { cursor: pointer; }
 #chat-fab-live:hover, #chat-fab-bot:hover { transform: scale(1.06); }
 #chat-fab-live.chat-fab-open, #chat-fab-bot.chat-fab-open { transform: rotate(90deg); }
 .chat-badge {
-    position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px;
-    padding: 0 4px; border-radius: 9px; background: var(--err); color: #fff;
-    font-size: 10px; font-weight: 800; line-height: 18px; text-align: center;
+    position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px;
+    padding: 0 4px; border-radius: 8px; background: var(--err); color: #fff;
+    font-size: 9px; font-weight: 800; line-height: 16px; text-align: center;
     border: 2px solid var(--panel); box-sizing: content-box;
 }
 #chat-panel {
-    position: absolute; right: 0; bottom: 124px; width: min(360px, calc(100vw - 32px));
+    position: absolute; right: 0; bottom: 100px; width: min(360px, calc(100vw - 32px));
     height: min(480px, calc(100vh - 120px));
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
     box-shadow: 0 12px 40px rgba(0,0,0,.28); display: flex; flex-direction: column;
