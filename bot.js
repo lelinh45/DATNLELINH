@@ -39,8 +39,9 @@ export function createChatBot({ batchModel, walletModel, notificationModel, requ
     router.use(requireAuth);
 
     const isAdmin = async (req) => {
-        if (req.user.roleRank === 3) return true;
-        try { return (await getRoleRank(req.user.address)) === 3; }
+        const r = req.user.roleRank;
+        if (r >= 2) return true;
+        try { return (await getRoleRank(req.user.address)) >= 2; }
         catch { return false; }
     };
 

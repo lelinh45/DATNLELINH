@@ -3,10 +3,11 @@ import { matchFaq, FAQ_CHIPS_BASIC, FAQ_CHIPS_VIEWER, FAQ_CHIPS_STAFF } from './
 
 // =====================================================================
 // WIDGET HỖ TRỢ nổi (góc phải dưới) — index/verify/partner.
-// - 2 nút tròn: 🎧 Hỗ trợ trực tuyến (chat thật với admin/quản lý) và
-//   🤖 Bot (FAQ + tra cứu tài liệu + Gemini).
-// - FAB chỉ hiện khi đã đăng nhập ví (JWT còn hạn) VÀ không phải
-//   admin/quản lý (họ trả lời qua trang "Hỗ Trợ Trực Tuyến").
+// - 2 nút tròn: 🎧 Hỗ trợ trực tuyến và 🤖 Bot trợ lý ảo.
+// - FAB hiện cho MỌI ví đã đăng nhập (JWT còn hạn).
+// - Staff (QUẢN LÝ/ADMIN): nút 🎧 hiện badge đỏ = số hội thoại user chưa
+//   đọc (poll /chat/conversations 15s) và bấm vào điều hướng tới trang
+//   "Hỗ Trợ Trực Tuyến" thay vì mở widget; bot vẫn dùng bình thường.
 // - 1 panel dùng chung: mode 'bot' trả lời tự động không lưu DB;
 //   mode 'live' chat thật, polling 5s khi panel mở, tải dần qua ?after=.
 //   Bot miss / bấm "Gặp hỗ trợ viên" / nút 🎧 → chuyển sang mode 'live'.
@@ -73,7 +74,7 @@ export function initChatWidget() {
         </div>
         <button type="button" id="chat-fab-live" title="Hỗ trợ trực tuyến" aria-label="Mở chat hỗ trợ trực tuyến">
             <i class="fa-solid fa-headset"></i>
-            <span id="chat-dot" class="chat-dot hidden"></span>
+            <span id="chat-badge" class="chat-badge hidden">0</span>
         </button>
         <button type="button" id="chat-fab-bot" title="Trợ lý ảo" aria-label="Mở trợ lý ảo">
             <i class="fa-solid fa-robot"></i>
@@ -92,11 +93,12 @@ export function initChatWidget() {
     const fabBot = document.getElementById('chat-fab-bot');
     const fabs = [fabLive, fabBot];
 
+    const badgeEl = document.getElementById('chat-badge');
     let open = false, lastAt = 0, msgs = [], pollTimer = null, sending = false;
     let mode = 'bot';           // 'bot' = trợ lý ảo | 'live' = chat thật với admin/quản lý
     let openVia = 'bot';        // nút FAB đã mở panel — để highlight đúng nút
     let localSeq = 0;
-    let fabVisible = false, adminUser = false, adminProbed = false;
+    let fabVisible = false, staffUser = false, staffProbed = false;
     let lastAddr = '';          // phát hiện đổi ví trong cùng tab (storage event không bắn same-tab)
     let chipSet = FAQ_CHIPS_BASIC; // chip gợi ý theo vai trò — staff thấy thêm câu hỏi quản trị
     let roleProbed = false;
@@ -114,33 +116,48 @@ export function initChatWidget() {
         const addr = (sessionStorage.getItem('bdi_addr') || '').toLowerCase();
         if (addr !== lastAddr) { // đổi ví/đăng xuất-đăng nhập trong cùng tab
             lastAddr = addr;
-            adminProbed = false; adminUser = false; roleProbed = false;
+            staffProbed = false; staffUser = false; roleProbed = false;
             chipSet = FAQ_CHIPS_BASIC;
             msgs = []; lastAt = 0; mode = 'bot'; openVia = 'bot';
+            badgeEl.classList.add('hidden');
             if (open) refresh(true);
         }
-        const ok = tokenValid() && appReady() && !adminUser;
+        const ok = tokenValid() && appReady();
         if (ok === fabVisible) return;
         fabVisible = ok;
         fabs.forEach(f => { f.style.display = ok ? 'flex' : 'none'; });
         if (!ok) { msgs = []; lastAt = 0; closePanel(); }
     }, 2000);
 
-    // Phát hiện admin/quản lý 1 lần mỗi phiên: staff gọi được /conversations
-    // (200), user thường bị 403 → staff không thấy widget (họ trả lời ở trang Hỗ Trợ).
-    const probeAdmin = async () => {
-        if (adminProbed || adminUser) return;
-        adminProbed = true;
+    // Phát hiện staff (QUẢN LÝ/ADMIN) 1 lần mỗi phiên: staff gọi được
+    // /conversations (200) → hiện badge đếm hội thoại chưa đọc trên nút 🎧.
+    // Staff bấm 🎧 sẽ được điều hướng tới trang "Hỗ Trợ Trực Tuyến".
+    const probeStaff = async () => {
+        if (staffProbed) return;
+        staffProbed = true;
         try {
             await api('/chat/conversations');
-            adminUser = true;
-            if (fabVisible) {
-                fabVisible = false;
-                fabs.forEach(f => { f.style.display = 'none'; });
-                closePanel();
-            }
-        } catch { /* 403/lỗi mạng → coi như user thường */ }
+            staffUser = true;
+            pollUnread();
+        } catch { /* 403/lỗi mạng → user thường */ }
     };
+
+    // Badge đỏ = tổng tin user chưa đọc trên mọi hội thoại.
+    // Ẩn khi đang đứng ở trang Hỗ Trợ Trực Tuyến (đã thấy danh sách rồi).
+    const pollUnread = async () => {
+        if (!staffUser) return;
+        try {
+            const res = await api('/chat/conversations');
+            const total = (res.conversations || []).reduce((s, c) => s + (c.unread || 0), 0);
+            const onSupportPage = (() => {
+                const t = document.getElementById('tab-support');
+                return t && !t.classList.contains('hidden');
+            })();
+            badgeEl.textContent = total > 99 ? '99+' : String(total);
+            badgeEl.classList.toggle('hidden', total === 0 || onSupportPage);
+        } catch { /* giữ nguyên badge cũ khi lỗi mạng */ }
+    };
+    setInterval(pollUnread, 15000);
 
     const scrollDown = () => { body.scrollTop = body.scrollHeight; };
 
@@ -249,7 +266,16 @@ export function initChatWidget() {
         if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     };
 
-    fabLive.addEventListener('click', () => open ? closePanel() : openPanel('live'));
+    fabLive.addEventListener('click', () => {
+        // Staff (QUẢN LÝ/ADMIN) bấm 🎧 → tới thẳng trang "Hỗ Trợ Trực Tuyến"
+        // để trả lời hội thoại (index.html có nav-support + switchUI).
+        // Trên verify/partner không có trang đó → fallback mở widget live.
+        if (staffUser) {
+            const nav = document.getElementById('nav-support');
+            if (nav) { closePanel(); nav.click(); return; }
+        }
+        open ? closePanel() : openPanel('live');
+    });
     fabBot.addEventListener('click', () => open ? closePanel() : openPanel('bot'));
     document.getElementById('chat-close').addEventListener('click', closePanel);
     escBtn.addEventListener('click', () => {
@@ -316,8 +342,8 @@ export function initChatWidget() {
     document.getElementById('chat-send').addEventListener('click', send);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
 
-    // Lần đầu có JWT hợp lệ → probe admin 1 lần
-    setInterval(() => { if (tokenValid() && !adminProbed) probeAdmin(); }, 2000);
+    // Lần đầu có JWT hợp lệ → probe staff 1 lần
+    setInterval(() => { if (tokenValid() && !staffProbed) probeStaff(); }, 2000);
 
     // Probe vai trò ví 1 lần/phiên → chọn bộ chip gợi ý phù hợp
     // (QUẢN LÝ/ADMIN thấy thêm câu hỏi quản trị; user/viewer chỉ thấy câu

@@ -108,6 +108,13 @@ test('bot: admin thấy cả file private của người khác', async () => {
     assert.ok(names.includes('bao-cao-bi-mat.pdf'), 'admin phải thấy file private');
 });
 
+test('bot: QUẢN LÝ (rank 2) cũng tra cứu được mọi tài liệu như admin', async () => {
+    const t = await loginAs(walletManager);
+    const r = await (await post('/api/chat/bot', t, { text: 'tìm tài liệu bao cao' })).json();
+    const names = (r.docs || []).map(d => d.fileName);
+    assert.ok(names.includes('bao-cao-bi-mat.pdf'), 'quản lý phải thấy file private');
+});
+
 test('bot: câu hỏi tự do → Gemini trả lời; AI lỗi + không có doc → escalate', async () => {
     const t = await loginAs(walletUser);
     aiShouldFail = false;

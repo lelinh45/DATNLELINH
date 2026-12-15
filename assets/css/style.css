@@ -608,9 +608,11 @@ tr.bdi-clickable { cursor: pointer; }
 #chat-fab-live { background: var(--info, var(--accent)); }
 #chat-fab-live:hover, #chat-fab-bot:hover { transform: scale(1.06); }
 #chat-fab-live.chat-fab-open, #chat-fab-bot.chat-fab-open { transform: rotate(90deg); }
-.chat-dot {
-    position: absolute; top: 4px; right: 4px; width: 12px; height: 12px;
-    border-radius: 50%; background: var(--err); border: 2px solid var(--panel);
+.chat-badge {
+    position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px;
+    padding: 0 4px; border-radius: 9px; background: var(--err); color: #fff;
+    font-size: 10px; font-weight: 800; line-height: 18px; text-align: center;
+    border: 2px solid var(--panel); box-sizing: content-box;
 }
 #chat-panel {
     position: absolute; right: 0; bottom: 124px; width: min(360px, calc(100vw - 32px));
