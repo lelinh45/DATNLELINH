@@ -448,6 +448,15 @@ export function createAuth({ walletModel, jwtSecret, roleProvider, challengeTtlM
         }
         try {
             req.user = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] });
+            // Ví bị admin KHÓA/XÓA trong DB → chặn ngay cả khi JWT + phiên còn hạn.
+            // (getRoleRank cũng trả 0 cho các ví này, nhưng route không check role
+            // như chat/bot vẫn phải bị chặn tại đây.)
+            if (walletModel) {
+                const w = await walletModel.findOne({ address: req.user.address });
+                if (w && w.status && w.status !== 'ACTIVE') {
+                    return res.status(403).json({ success: false, message: 'Tài khoản ví đã bị khóa hoặc xóa' });
+                }
+            }
             // Token gắn deviceId → chặn nếu phiên thiết bị không còn 'active'
             // (bị kick, đang chờ duyệt). Phiên cũ thiếu field status vẫn coi như active.
             if (req.user.dev && sessionModel) {

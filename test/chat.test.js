@@ -10,6 +10,7 @@ const walletAdmin = ethers.Wallet.createRandom();
 const walletUser = ethers.Wallet.createRandom();
 const walletOther = ethers.Wallet.createRandom();
 const walletManager = ethers.Wallet.createRandom();
+const walletLocked = ethers.Wallet.createRandom();
 
 // DB giả lập SupportMessage qua mảng — đủ các method chat.js dùng
 const store = [];
@@ -66,6 +67,7 @@ const walletDb = new Map([
     [walletManager.address.toLowerCase(), { role: 'QUẢN LÝ', status: 'ACTIVE', roleGranted: true }],
     [walletUser.address.toLowerCase(), { role: 'NHẬP LIỆU', status: 'ACTIVE', roleGranted: true }],
     [walletOther.address.toLowerCase(), { role: 'NHẬP LIỆU', status: 'ACTIVE', roleGranted: true }],
+    [walletLocked.address.toLowerCase(), { role: 'NHẬP LIỆU', status: 'REVOKED', roleGranted: true }],
 ]);
 const fakeWalletModel = { findOne: async ({ address }) => walletDb.get(address) || null };
 
@@ -98,6 +100,15 @@ after(() => server && server.close());
 test('chat: từ chối request không token', async () => {
     const res = await fetch(`${baseUrl}/api/chat/messages`);
     assert.equal(res.status, 401);
+});
+
+test('chat: ví bị KHÓA (REVOKED) → 403 dù JWT + phiên còn hạn', async () => {
+    const t = await loginAs(walletLocked);
+    assert.ok(t, 'login vẫn cấp JWT cho ví bị khóa (khóa kiểm ở requireAuth)');
+    const res = await fetch(`${baseUrl}/api/chat/messages`, {
+        method: 'POST', headers: hdr(t), body: JSON.stringify({ text: 'Tôi vẫn chat được à?' })
+    });
+    assert.equal(res.status, 403);
 });
 
 test('chat: user gửi tin, chỉ thấy hội thoại của chính mình', async () => {
