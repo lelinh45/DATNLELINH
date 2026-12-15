@@ -228,24 +228,9 @@ export function createAuth({ walletModel, jwtSecret, roleProvider, challengeTtlM
                 } catch (e) { console.warn('[AUTH] Lỗi ghi session thiết bị:', e.message); }
             }
 
-            // Ví lần đầu tiên đăng nhập hệ thống (chưa có bản ghi wallet) → báo cho
-            // mọi ví ADMIN để đặt tên + phân quyền, tránh "ví lạ trôi nổi" trong danh sách
-            if (walletModel && notificationModel) {
-                try {
-                    const existed = await walletModel.exists({ address: key });
-                    if (!existed) {
-                        const admins = await walletModel.find({ role: 'ADMIN', status: 'ACTIVE' }).select('address').lean();
-                        for (const a of admins) {
-                            await notificationModel.create({
-                                address: a.address, type: 'new_wallet',
-                                title: 'Ví mới vừa đăng nhập lần đầu',
-                                message: `Ví ${key} vừa đăng nhập hệ thống lần đầu. Hãy vào Quản Lý Quyền Ví để đặt tên và phân quyền cho ví này.`,
-                                meta: { newAddress: key }
-                            });
-                        }
-                    }
-                } catch (e) { console.warn('[AUTH] Lỗi báo ví mới cho admin:', e.message); }
-            }
+            // KHÔNG báo admin khi ví mới login — ví chỉ mới kết nối MetaMask,
+            // chưa khai gì. Thông báo "có người xin quyền" được tạo ở
+            // POST /api/wallets/sync khi ví gửi đủ Tên+Email+SĐT + requestedRole.
 
             const payload = { address: key };
             if (dev) payload.dev = dev;

@@ -99,6 +99,7 @@ document.addEventListener('click', (e) => {
 const NOTIF_ICON = {
     new_device: { icon: 'fa-triangle-exclamation', cls: 'text-warn' },
     new_wallet: { icon: 'fa-user-plus', cls: 'text-violet' },
+    role_request: { icon: 'fa-user-check', cls: 'text-accent' },
     device_pending: { icon: 'fa-clock', cls: 'text-warn' },
     device_approved: { icon: 'fa-circle-check', cls: 'text-ok' },
     doc_revoked: { icon: 'fa-ban', cls: 'text-err' },

@@ -868,6 +868,24 @@ app.post('/api/wallets/sync', requireAuth, async (req, res) => {
             { $set: update },
             { returnDocument: 'after', upsert: true, runValidators: true }
         );
+
+        // Ví tự gửi yêu cầu cấp quyền (requestedRole mới/đổi, đã qua check đủ
+        // Tên+Email+SĐT ở trên) → báo mọi ADMIN. Đây là thời điểm "có người
+        // thật sự xin duyệt", khác với login trần không kèm thông tin.
+        if (isSelf && update.requestedRole && curDoc?.requestedRole !== update.requestedRole) {
+            try {
+                const merged = { ...(curDoc || {}), ...update };
+                const admins = await Wallet.find({ role: 'ADMIN', status: 'ACTIVE' }).select('address').lean();
+                for (const a of admins) {
+                    await Notification.create({
+                        address: a.address, type: 'role_request',
+                        title: `Yêu cầu cấp quyền: ${update.requestedRole}`,
+                        message: `Ví ${target}${merged.alias ? ` — ${merged.alias}` : ''} xin quyền ${update.requestedRole}. Vào Quản Lý Quyền Ví để duyệt.`,
+                        meta: { wallet: target, requestedRole: update.requestedRole }
+                    });
+                }
+            } catch (e) { console.warn('[WALLET] Lỗi báo yêu cầu cấp quyền:', e.message); }
+        }
         res.json(updatedWallet);
     } catch (error) {
         if (error.name === 'ValidationError') return res.status(400).json({ success: false, message: error.message });
