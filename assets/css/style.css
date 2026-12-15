@@ -667,13 +667,39 @@ tr.bdi-clickable { cursor: pointer; }
 .chat-welcome { margin: auto; text-align: center; padding: 16px 8px; }
 .chat-welcome i { font-size: 26px; color: var(--accent); margin-bottom: 8px; display: block; }
 .chat-welcome p { font-size: 12px; color: var(--soft); line-height: 1.5; margin-bottom: 12px; }
-.chat-chips { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.chat-chips { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .chat-chip {
-    max-width: 90%; padding: 6px 12px; border-radius: 16px; font-size: 11.5px; font-weight: 600;
+    width: 100%; text-align: left; padding: 6px 12px; border-radius: 16px; font-size: 11.5px; font-weight: 600;
     border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent);
     cursor: pointer; transition: filter .12s ease;
 }
 .chat-chip:hover { filter: brightness(1.05); }
+/* Hộp thư hỗ trợ trong widget (staff): danh sách hội thoại + nút quay lại */
+.chat-conv {
+    display: block; width: 100%; text-align: left; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+    cursor: pointer; transition: border-color .12s ease, background .12s ease;
+}
+.chat-conv:hover { border-color: var(--accent-line); background: var(--hover, var(--sunken)); }
+.chat-conv-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.chat-conv-top b { font-size: 12px; color: var(--ink); }
+.chat-conv-meta { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.chat-conv-unread {
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--err, #e5484d); color: #fff; font-size: 10px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.chat-conv-last {
+    margin-top: 3px; font-size: 11.5px; color: var(--soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.chat-back {
+    display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px;
+    padding: 4px 10px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--sunken); color: var(--soft); font-size: 11.5px; font-weight: 600;
+    cursor: pointer;
+}
+.chat-back:hover { color: var(--ink); border-color: var(--accent-line); }
 .chat-msg.bot .chat-bubble { background: var(--accent-soft); border-color: var(--accent-line); }
 .chat-esc {
     flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line);

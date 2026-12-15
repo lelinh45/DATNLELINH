@@ -1,16 +1,18 @@
 import { CONFIG } from './config.js?v=20261221';
-import { matchFaq, FAQ_CHIPS_BASIC, FAQ_CHIPS_VIEWER, FAQ_CHIPS_STAFF } from './chatFaq.js?v=20261218';
+import { matchFaq, FAQ_CHIPS_BASIC, FAQ_CHIPS_VIEWER, FAQ_CHIPS_STAFF } from './chatFaq.js?v=20261221';
 
 // =====================================================================
 // WIDGET HỖ TRỢ nổi (góc phải dưới) — index/verify/partner.
 // - 2 nút tròn: 🎧 Hỗ trợ trực tuyến và 🤖 Bot trợ lý ảo.
 // - FAB hiện cho MỌI ví đã đăng nhập (JWT còn hạn).
 // - Staff (QUẢN LÝ/ADMIN): nút 🎧 hiện badge đỏ = số hội thoại user chưa
-//   đọc (poll /chat/conversations 15s) và bấm vào điều hướng tới trang
-//   "Hỗ Trợ Trực Tuyến" thay vì mở widget; bot vẫn dùng bình thường.
+//   đọc (poll /chat/conversations 15s); bấm vào mở NGAY trong widget một
+//   "hộp thư hỗ trợ" — danh sách hội thoại → chọn ví → trả lời, không cần
+//   rời trang. Bot vẫn dùng bình thường.
 // - 1 panel dùng chung: mode 'bot' trả lời tự động không lưu DB;
 //   mode 'live' chat thật, polling 5s khi panel mở, tải dần qua ?after=.
-//   Bot miss / bấm "Gặp hỗ trợ viên" / nút 🎧 → chuyển sang mode 'live'.
+//   Với staff, mode 'live' = hộp thư hỗ trợ (staffInbox): list hội thoại
+//   hoặc thread của 1 ví user (gửi kèm toWallet).
 // =====================================================================
 
 const POLL_MS = 5000;
@@ -102,6 +104,9 @@ export function initChatWidget() {
     let lastAddr = '';          // phát hiện đổi ví trong cùng tab (storage event không bắn same-tab)
     let chipSet = FAQ_CHIPS_BASIC; // chip gợi ý theo vai trò — staff thấy thêm câu hỏi quản trị
     let roleProbed = false;
+    let staffInbox = false;   // staff đang dùng hộp thư hỗ trợ trong widget
+    let staffWallet = null;   // ví user đang xem thread (null = đang xem danh sách)
+    let convos = [];          // cache danh sách hội thoại cho staff
 
     // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn) và không phải
     // admin/quản lý. Trên index.html còn phải đã QUA màn login.
@@ -119,6 +124,7 @@ export function initChatWidget() {
             staffProbed = false; staffUser = false; roleProbed = false;
             chipSet = FAQ_CHIPS_BASIC;
             msgs = []; lastAt = 0; mode = 'bot'; openVia = 'bot';
+            staffInbox = false; staffWallet = null; convos = [];
             badgeEl.classList.add('hidden');
             if (open) refresh(true);
         }
@@ -149,22 +155,32 @@ export function initChatWidget() {
         try {
             const res = await api('/chat/conversations');
             const total = (res.conversations || []).reduce((s, c) => s + (c.unread || 0), 0);
+            badgeEl.textContent = total > 99 ? '99+' : String(total);
+            // Ẩn khi đang mở hộp thư hỗ trợ trong widget (đã thấy danh sách)
+            // hoặc đang đứng ở trang Hỗ Trợ Trực Tuyến trên index.html
             const onSupportPage = (() => {
                 const t = document.getElementById('tab-support');
                 return t && !t.classList.contains('hidden');
             })();
-            badgeEl.textContent = total > 99 ? '99+' : String(total);
-            badgeEl.classList.toggle('hidden', total === 0 || onSupportPage);
+            badgeEl.classList.toggle('hidden', total === 0 || onSupportPage || (open && staffInbox));
         } catch { /* giữ nguyên badge cũ khi lỗi mạng */ }
     };
     setInterval(pollUnread, 15000);
 
     const scrollDown = () => { body.scrollTop = body.scrollHeight; };
 
-    const bubbleHtml = (m) => `
-        <div class="chat-msg ${m.from === 'user' || m.from === 'user-local' ? 'me' : m.from === 'bot-local' ? 'bot' : 'them'}">
-            <div class="chat-bubble">${esc(m.text)}${(m.from === 'user' || m.from === 'user-local') && m.at ? `<span class="chat-time">${fmtTime(m.at)}${m.read ? ' · đã đọc' : ' · đã gửi'}</span>` : ''}</div>
+    // Trong hộp thư staff: 'user' (khách) nằm TRÁI, 'admin' (staff trả lời,
+    // kể cả đồng nghiệp khác) nằm PHẢI. Ngoài staff giữ nguyên quy ước cũ.
+    const bubbleHtml = (m) => {
+        const mine = staffInbox ? m.from === 'admin' : (m.from === 'user' || m.from === 'user-local');
+        const cls = mine ? 'me' : (m.from === 'bot-local' ? 'bot' : 'them');
+        const showTime = staffInbox || m.from === 'user' || m.from === 'user-local';
+        const suffix = m.read ? ' · đã đọc' : (staffInbox ? '' : ' · đã gửi');
+        return `
+        <div class="chat-msg ${cls}">
+            <div class="chat-bubble">${esc(m.text)}${showTime && m.at ? `<span class="chat-time">${fmtTime(m.at)}${suffix}</span>` : ''}</div>
         </div>`;
+    };
 
     const welcomeHtml = () => `
         <div class="chat-welcome">
@@ -179,7 +195,45 @@ export function initChatWidget() {
             <p>Đây là kênh <b>hỗ trợ trực tuyến</b> — nhắn tin, đội ngũ hỗ trợ sẽ trả lời sớm nhất có thể.</p>
         </div>`;
 
+    const shortAddr = (a) => (a && a.length > 12) ? `${a.slice(0, 6)}…${a.slice(-4)}` : (a || '');
+
+    // Danh sách hội thoại cho staff — mỗi dòng: ví rút gọn, preview tin cuối,
+    // badge số tin chưa đọc, giờ hoạt động cuối
+    const convoListHtml = () => {
+        if (!convos.length) {
+            return `<div class="chat-welcome"><i class="fa-solid fa-inbox"></i><p>Chưa có hội thoại nào.</p></div>`;
+        }
+        return convos.map(c => `
+            <button type="button" class="chat-conv" data-wallet="${esc(c.wallet)}">
+                <div class="chat-conv-top">
+                    <b>${esc(shortAddr(c.wallet))}</b>
+                    <span class="chat-conv-meta">${c.unread ? `<i class="chat-conv-unread">${c.unread}</i>` : ''}<span class="chat-time">${fmtTime(c.lastAt)}</span></span>
+                </div>
+                <div class="chat-conv-last">${c.lastFrom === 'user' ? '👤 ' : ''}${esc(c.lastText || '')}</div>
+            </button>`).join('');
+    };
+
+    const renderConvos = () => {
+        body.innerHTML = convoListHtml();
+        body.querySelectorAll('[data-wallet]').forEach(b => b.addEventListener('click', () => {
+            staffWallet = b.dataset.wallet;
+            msgs = []; lastAt = 0;
+            refresh(true);
+        }));
+    };
+
     const renderMsgs = () => {
+        if (staffInbox && !staffWallet) { renderConvos(); return; }
+        if (staffInbox && staffWallet) {
+            body.innerHTML = `<button type="button" class="chat-back" data-back="1"><i class="fa-solid fa-arrow-left"></i> Danh sách hội thoại</button>`
+                + (msgs.length ? msgs.map(bubbleHtml).join('') : `<div class="chat-welcome"><i class="fa-solid fa-comments"></i><p>Chưa có tin nhắn với ${esc(shortAddr(staffWallet))}.</p></div>`);
+            body.querySelector('[data-back]')?.addEventListener('click', () => {
+                staffWallet = null; msgs = []; lastAt = 0;
+                refresh(true);
+            });
+            scrollDown();
+            return;
+        }
         if (!msgs.length) {
             body.innerHTML = mode === 'bot' ? welcomeHtml() : liveEmptyHtml();
             bindChips();
@@ -204,7 +258,19 @@ export function initChatWidget() {
     const refresh = async (full = false) => {
         if (!tokenValid()) { setAuthUI(false); return; }
         try {
-            const res = await api(`/chat/messages${full || !lastAt ? '' : `?after=${lastAt}`}`);
+            // Staff đang xem danh sách hội thoại → tải list thay vì thread
+            if (staffInbox && !staffWallet) {
+                const res = await api('/chat/conversations');
+                convos = res.conversations || [];
+                renderConvos();
+                setAuthUI(true);
+                return;
+            }
+            // Staff đang trong thread của 1 ví user → ?wallet=; user thường → của mình
+            const q = staffInbox && staffWallet
+                ? `?wallet=${encodeURIComponent(staffWallet)}${full || !lastAt ? '' : `&after=${lastAt}`}`
+                : (full || !lastAt ? '' : `?after=${lastAt}`);
+            const res = await api(`/chat/messages${q}`);
             const list = res.messages || [];
             // Tin local (bot FAQ + câu hỏi user ở chế độ bot) không lưu DB —
             // giữ lại và xếp SAU tin server vì chúng mới nhất
@@ -224,34 +290,47 @@ export function initChatWidget() {
         titleEl.textContent = mode === 'bot' ? 'Trợ lý ảo' : 'Hỗ trợ trực tuyến';
         escBtn.classList.toggle('hidden', mode !== 'bot');
         fabs.forEach(f => f.classList.toggle('chat-fab-open', f === (openVia === 'live' ? fabLive : fabBot)));
-        if (!msgs.length) renderMsgs();
+        if (!msgs.length || staffInbox) renderMsgs();
     };
 
     const setAuthUI = (ok) => {
-        statusEl.textContent = mode === 'live' ? 'Đội ngũ hỗ trợ sẽ trả lời sớm nhất' : 'Trợ lý ảo — sẵn sàng hỗ trợ';
+        statusEl.textContent = staffInbox
+            ? (staffWallet ? `Đang chat với ${shortAddr(staffWallet)}` : 'Chọn hội thoại cần trả lời')
+            : (mode === 'live' ? 'Đội ngũ hỗ trợ sẽ trả lời sớm nhất' : 'Trợ lý ảo — sẵn sàng hỗ trợ');
         hintEl.classList.toggle('hidden', ok);
-        inputRow.classList.toggle('hidden', !ok);
+        // Staff đang xem danh sách hội thoại → ẩn ô nhập (chưa chọn ai để trả lời)
+        inputRow.classList.toggle('hidden', !ok || (staffInbox && !staffWallet));
         body.classList.toggle('hidden', !ok);
+        input.placeholder = staffInbox ? 'Nhập câu trả lời…' : 'Nhập tin nhắn…';
     };
 
     const toLiveMode = () => {
         if (mode === 'live') return;
         mode = 'live';
         openVia = 'live';
+        // Staff → hộp thư hỗ trợ (list hội thoại); user thường → thread của mình
+        staffInbox = staffUser;
+        if (staffInbox) { staffWallet = null; msgs = []; lastAt = 0; convos = []; }
         applyModeUI();
         setAuthUI(true);
         statusEl.textContent = 'Đang kết nối hỗ trợ viên…';
         // báo nhẹ trong khung chat để user biết đã chuyển kênh
-        pushLocal('bot-local', 'Bạn đang chat với hỗ trợ viên — tin nhắn sẽ được đội ngũ hỗ trợ trả lời.');
+        // (staff vào hộp thư hỗ trợ — không cần thông báo này)
+        if (!staffUser) pushLocal('bot-local', 'Bạn đang chat với hỗ trợ viên — tin nhắn sẽ được đội ngũ hỗ trợ trả lời.');
     };
 
     const openPanel = async (via) => {
-        // Nút 🎧 luôn mở kênh người thật. Nút 🤖 mở chế độ bot CHỪA KHI đã có
-        // hội thoại thật (tin nhắn từ server) — lúc đó tiếp tục kênh live
-        // để không "nuốt" tin nhắn vào bot.
-        const hasThread = msgs.some(m => m.from === 'them' || m.from === 'user');
-        if (via === 'live' || hasThread) toLiveMode();
-        else { mode = 'bot'; openVia = 'bot'; applyModeUI(); }
+        // Nút 🎧 luôn mở kênh người thật. Với staff → hộp thư hỗ trợ
+        // (danh sách hội thoại trong widget). Nút 🤖 mở chế độ bot CHỪA KHI
+        // đã có hội thoại thật (tin nhắn từ server) — lúc đó tiếp tục kênh live.
+        // hasThread chỉ áp cho user thường — staff có thread trong hộp thư
+        // vẫn phải mở được 🤖 bot bình thường
+        const hasThread = !staffUser && msgs.some(m => m.from === 'them' || m.from === 'user');
+        if (via === 'live' || hasThread) {
+            toLiveMode(); // staff → hộp thư; user thường → thread của mình
+            // Mở lại panel → luôn về danh sách hội thoại (không nhớ thread cũ)
+            if (staffInbox) { staffWallet = null; msgs = []; lastAt = 0; convos = []; }
+        } else { mode = 'bot'; openVia = 'bot'; staffInbox = false; staffWallet = null; applyModeUI(); }
         open = true;
         panel.classList.remove('hidden');
         setAuthUI(tokenValid());
@@ -267,16 +346,8 @@ export function initChatWidget() {
     };
 
     fabLive.addEventListener('click', () => {
-        // Staff (QUẢN LÝ/ADMIN) bấm 🎧 → tới thẳng trang "Hỗ Trợ Trực Tuyến"
-        // để trả lời hội thoại. Trang không còn menu sidebar nên gọi switchUI
-        // trực tiếp. Trên verify/partner không có trang đó → fallback widget live.
-        if (staffUser && typeof switchUI === 'function' && document.getElementById('tab-support')) {
-            closePanel();
-            switchUI('tab-support');
-            const title = document.getElementById('page-title');
-            if (title) title.innerText = 'Hỗ Trợ Trực Tuyến';
-            return;
-        }
+        // Staff bấm 🎧 → hộp thư hỗ trợ NGAY trong widget (danh sách hội thoại
+        // → chọn ví → trả lời), không rời trang. User thường → panel chat live.
         open ? closePanel() : openPanel('live');
     });
     fabBot.addEventListener('click', () => open ? closePanel() : openPanel('bot'));
@@ -330,6 +401,28 @@ export function initChatWidget() {
             toLiveMode(); // FAQ bảo gặp admin / AI bí / API lỗi → kênh người thật
         }
 
+        // Staff đang ở danh sách hội thoại (chưa chọn ai) → không có gì để gửi
+        if (staffInbox && !staffWallet) return;
+
+        // Staff trả lời trong thread của 1 ví user → gửi kèm toWallet
+        if (staffInbox && staffWallet) {
+            sending = true;
+            try {
+                const res = await api('/chat/messages', {
+                    method: 'POST',
+                    body: JSON.stringify({ text, toWallet: staffWallet })
+                });
+                msgs.push(res.message);
+                lastAt = Math.max(Number(res.message.at) || 0, lastAt);
+                input.value = '';
+                renderMsgs();
+                pollUnread(); // cập nhật badge ngay sau khi trả lời
+            } catch (e) {
+                statusEl.textContent = e.message || 'Gửi thất bại';
+            } finally { sending = false; }
+            return;
+        }
+
         sending = true;
         try {
             const res = await api('/chat/messages', { method: 'POST', body: JSON.stringify({ text }) });
@@ -369,7 +462,7 @@ export function initChatWidget() {
 
     // Đổi ví/đăng xuất trong tab → reset state, poll lại từ đầu
     window.addEventListener('storage', (e) => {
-        if (e.key === 'bdi_jwt' || e.key === 'bdi_addr') { msgs = []; lastAt = 0; mode = 'bot'; openVia = 'bot'; if (open) refresh(true); }
+        if (e.key === 'bdi_jwt' || e.key === 'bdi_addr') { msgs = []; lastAt = 0; mode = 'bot'; openVia = 'bot'; staffInbox = false; staffWallet = null; convos = []; if (open) refresh(true); }
     });
 }
 
