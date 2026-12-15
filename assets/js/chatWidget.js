@@ -226,9 +226,12 @@ export function initChatWidget() {
     };
 
     const openPanel = async (via) => {
-        // Nút bot chỉ mở chế độ bot nếu chưa từng chuyển sang live;
-        // đã gặp hỗ trợ viên rồi thì mọi nút đều tiếp tục kênh live.
-        if (via === 'live' || mode === 'live') toLiveMode(); else { mode = 'bot'; openVia = 'bot'; applyModeUI(); }
+        // Nút 🎧 luôn mở kênh người thật. Nút 🤖 mở chế độ bot CHỪA KHI đã có
+        // hội thoại thật (tin nhắn từ server) — lúc đó tiếp tục kênh live
+        // để không "nuốt" tin nhắn vào bot.
+        const hasThread = msgs.some(m => m.from === 'them' || m.from === 'user');
+        if (via === 'live' || hasThread) toLiveMode();
+        else { mode = 'bot'; openVia = 'bot'; applyModeUI(); }
         open = true;
         panel.classList.remove('hidden');
         setAuthUI(tokenValid());
