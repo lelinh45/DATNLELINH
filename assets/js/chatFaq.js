@@ -6,17 +6,45 @@
 // đặt cuối — matchFaq duyệt tuần tự, khớp đầu tiên thắng.
 // =====================================================================
 
-export const FAQ_CHIPS = [
+// Chip gợi ý theo vai trò: BASIC cho mọi user (kể cả NGƯỜI XEM chỉ-đọc),
+// STAFF chỉ thêm cho QUẢN LÝ/ADMIN — câu hỏi quản trị user thường không
+// dùng được nên không đưa ra gợi ý.
+export const FAQ_CHIPS_BASIC = [
     'Cách tải tài liệu lên hệ thống?',
     'Làm sao xác thực một file?',
     'Xem sổ cái / lịch sử tài liệu ở đâu?',
-    'Các vai trò & phân quyền trong hệ thống?',
-    'Tài liệu có phiên bản, hết hạn không?',
-    'Tổ chức muốn tích hợp API key?',
+    'Tài liệu của tôi bị thu hồi thì sao?',
     'Giới hạn dung lượng file là bao nhiêu?',
+    'Ví của tôi bị khóa thì sao?',
+    'Tôi đổi ví / đăng nhập ví khác',
+    'Gặp hỗ trợ viên'
+];
+
+// NGƯỜI XEM chỉ đọc — không upload/quản trị được nên bộ chip riêng,
+// bỏ các câu hỏi thao tác (tải file, dung lượng...)
+export const FAQ_CHIPS_VIEWER = [
+    'Làm sao xác thực một file?',
+    'Xem sổ cái / lịch sử tài liệu ở đâu?',
+    'Tài liệu bị thu hồi thì sao?',
+    'Tôi đổi ví / đăng nhập ví khác',
     'Ví của tôi bị khóa thì sao?',
     'Gặp hỗ trợ viên'
 ];
+
+export const FAQ_CHIPS_STAFF = [
+    ...FAQ_CHIPS_BASIC.slice(0, -1), // bỏ chip escalate, thêm nhóm quản trị rồi nối lại cuối
+    'Các vai trò & phân quyền trong hệ thống?',
+    'Tổ chức muốn tích hợp API key?',
+    'Tài liệu có phiên bản, hết hạn không?',
+    'Tài liệu cần nhiều chữ ký?',
+    'Quản lý phiên đăng nhập thiết bị?',
+    'Thông báo hệ thống ở đâu?',
+    'Tải chứng nhận PDF?',
+    'Trang tổng quan có gì?',
+    'Gặp hỗ trợ viên'
+];
+
+export const FAQ_CHIPS = FAQ_CHIPS_BASIC; // fallback nếu chưa biết role
 
 const FAQ = [
     {

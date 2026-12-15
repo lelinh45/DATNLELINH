@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js?v=20261221';
-import { matchFaq, FAQ_CHIPS } from './chatFaq.js?v=20261217';
+import { matchFaq, FAQ_CHIPS_BASIC, FAQ_CHIPS_VIEWER, FAQ_CHIPS_STAFF } from './chatFaq.js?v=20261218';
 
 // =====================================================================
 // WIDGET HỖ TRỢ nổi (góc phải dưới) — index/verify/partner.
@@ -98,6 +98,8 @@ export function initChatWidget() {
     let localSeq = 0;
     let fabVisible = false, adminUser = false, adminProbed = false;
     let lastAddr = '';          // phát hiện đổi ví trong cùng tab (storage event không bắn same-tab)
+    let chipSet = FAQ_CHIPS_BASIC; // chip gợi ý theo vai trò — staff thấy thêm câu hỏi quản trị
+    let roleProbed = false;
 
     // FAB chỉ hiện sau khi đăng nhập ví (JWT còn hạn) và không phải
     // admin/quản lý. Trên index.html còn phải đã QUA màn login.
@@ -112,7 +114,8 @@ export function initChatWidget() {
         const addr = (sessionStorage.getItem('bdi_addr') || '').toLowerCase();
         if (addr !== lastAddr) { // đổi ví/đăng xuất-đăng nhập trong cùng tab
             lastAddr = addr;
-            adminProbed = false; adminUser = false;
+            adminProbed = false; adminUser = false; roleProbed = false;
+            chipSet = FAQ_CHIPS_BASIC;
             msgs = []; lastAt = 0; mode = 'bot'; openVia = 'bot';
             if (open) refresh(true);
         }
@@ -150,7 +153,7 @@ export function initChatWidget() {
         <div class="chat-welcome">
             <i class="fa-solid fa-robot"></i>
             <p>Xin chào! Mình là trợ lý ảo — trả lời nhanh các câu hỏi thường gặp và tra cứu tài liệu.<br>Cần gặp người thật? Bấm <b>Gặp hỗ trợ viên</b>.</p>
-            <div class="chat-chips">${FAQ_CHIPS.map(c => `<button type="button" class="chat-chip" data-faq="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+            <div class="chat-chips">${chipSet.map(c => `<button type="button" class="chat-chip" data-faq="${esc(c)}">${esc(c)}</button>`).join('')}</div>
         </div>`;
 
     const liveEmptyHtml = () => `
@@ -315,6 +318,25 @@ export function initChatWidget() {
 
     // Lần đầu có JWT hợp lệ → probe admin 1 lần
     setInterval(() => { if (tokenValid() && !adminProbed) probeAdmin(); }, 2000);
+
+    // Probe vai trò ví 1 lần/phiên → chọn bộ chip gợi ý phù hợp
+    // (QUẢN LÝ/ADMIN thấy thêm câu hỏi quản trị; user/viewer chỉ thấy câu
+    // hỏi họ thực sự dùng được). Role lấy từ /wallets/me — không có trong JWT.
+    const probeRole = async () => {
+        if (roleProbed) return;
+        roleProbed = true;
+        try {
+            const me = await api('/wallets/me');
+            const role = me && me.role;
+            const next = role === 'ADMIN' || role === 'QUẢN LÝ' ? FAQ_CHIPS_STAFF
+                : role === 'NGƯỜI XEM' ? FAQ_CHIPS_VIEWER : FAQ_CHIPS_BASIC;
+            if (next !== chipSet) {
+                chipSet = next;
+                if (open && !msgs.length && mode === 'bot') renderMsgs(); // cập nhật chip ngay
+            }
+        } catch { /* lỗi mạng → giữ bộ basic */ }
+    };
+    setInterval(() => { if (tokenValid() && !roleProbed) probeRole(); }, 2500);
 
     // Đổi ví/đăng xuất trong tab → reset state, poll lại từ đầu
     window.addEventListener('storage', (e) => {
