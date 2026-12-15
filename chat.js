@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 
 // Chat hỗ trợ 2 chiều user ↔ admin.
 // - Mọi route đều qua requireAuth (JWT ví đã đăng nhập).
@@ -21,6 +22,15 @@ export function createChat({ messageModel, requireAuth, getRoleRank, onUserMessa
     };
 
     const pub = (m) => ({ id: String(m._id), from: m.from, text: m.text, at: m.createdAt, read: m.readAt != null });
+
+    // Chống spam THEO VÍ (keyGenerator chạy sau requireAuth → req.user có sẵn).
+    // IP limiter ở server.js dễ bypass bằng VPN/nhiều IP; ví thì không.
+    // GET polling 5s KHÔNG bị ảnh hưởng — chỉ giới hạn route ghi.
+    const sendLimiter = rateLimit({
+        windowMs: 60 * 1000, max: 10,
+        keyGenerator: (req) => `chat:${req.user.address}`,
+        standardHeaders: true, legacyHeaders: false
+    });
 
     // GET /messages?wallet=&after= — user: của chính mình; admin: của ví chỉ định
     router.get('/messages', async (req, res) => {
@@ -85,7 +95,7 @@ export function createChat({ messageModel, requireAuth, getRoleRank, onUserMessa
     // POST /messages { text, toWallet? }
     // User: { text } → from='user', wallet=chính mình.
     // Admin: { text, toWallet } → from='admin', wallet=ví user được reply.
-    router.post('/messages', async (req, res) => {
+    router.post('/messages', sendLimiter, async (req, res) => {
         try {
             const text = String(req.body?.text || '').trim().slice(0, MAX_LEN);
             if (!text) return res.status(400).json({ success: false, message: 'Tin nhắn trống' });

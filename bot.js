@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { matchFaq } from './assets/js/chatFaq.js';
 
 // =====================================================================
@@ -126,7 +127,14 @@ export function createChatBot({ batchModel, walletModel, notificationModel, requ
     }
 
     // POST /bot { text, history? } → { type:'answer'|'escalate', answer?, docs? }
-    router.post('/bot', async (req, res) => {
+    // Giới hạn theo VÍ bổ sung IP limiter ở server.js — mỗi call bot có thể tốn
+    // 1 lượt Gemini API nên chặn spam theo danh tính, không chỉ theo IP.
+    const botLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000, max: 30,
+        keyGenerator: (req) => `bot:${req.user.address}`,
+        standardHeaders: true, legacyHeaders: false
+    });
+    router.post('/bot', botLimiter, async (req, res) => {
         try {
             const text = String(req.body?.text || '').trim().slice(0, MAX_LEN);
             if (!text) return res.status(400).json({ success: false, message: 'Tin nhắn trống' });
@@ -160,8 +168,15 @@ export function createChatBot({ batchModel, walletModel, notificationModel, requ
     });
 
     // POST /escalate { text? } — user chủ động gọi admin:
-    // lưu câu hỏi vào chat (nếu có text) + báo toàn bộ ADMIN/QUẢN LÝ
-    router.post('/escalate', async (req, res) => {
+    // lưu câu hỏi vào chat (nếu có text) + báo toàn bộ ADMIN/QUẢN LÝ.
+    // Giới hạn theo VÍ — mỗi escalate tạo notification cho toàn bộ staff,
+    // spam ở đây = spam chuông thông báo của admin/quản lý.
+    const escalateLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000, max: 5,
+        keyGenerator: (req) => `esc:${req.user.address}`,
+        standardHeaders: true, legacyHeaders: false
+    });
+    router.post('/escalate', escalateLimiter, async (req, res) => {
         try {
             const text = String(req.body?.text || '').trim().slice(0, MAX_LEN);
             await notifyAdmins(req.user.address, text || 'Người dùng yêu cầu gặp hỗ trợ viên');
