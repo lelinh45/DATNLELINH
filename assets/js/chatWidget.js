@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js?v=20261221';
-import { matchFaq, FAQ_CHIPS } from './chatFaq.js?v=20261231';
+import { matchFaq, FAQ_CHIPS } from './chatFaq.js?v=20261217';
 
 // =====================================================================
 // WIDGET HỖ TRỢ nổi (góc phải dưới) — index/verify/partner.
