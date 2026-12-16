@@ -50,6 +50,17 @@ export class Web3Service {
         const buf = new Uint8Array(await file.arrayBuffer());
         const WINDOW = 64, MIN = 4096, MAX = 1 << 18, TRIG = 16383; // mục tiêu ~16KB/đoạn
         const toHex = d => Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join('');
+        // File nhỏ hơn MIN: rolling CTPH không bao giờ cắt được → luôn ra đúng
+        // 1 chunk = hash toàn file, "sửa nhẹ" mất sạch độ tương đồng. Chia cố
+        // định 64B/đoạn để similarity còn ý nghĩa. Phải khớp computeChunkHashesBuffer.
+        if (buf.length < MIN) {
+            const small = [];
+            for (let s = 0; s < buf.length; s += 64) {
+                small.push(toHex(await crypto.subtle.digest('SHA-256', buf.slice(s, s + 64))));
+            }
+            if (small.length === 0) small.push(toHex(await crypto.subtle.digest('SHA-256', buf)));
+            return small;
+        }
         const hashes = [];
         let rolling = 0, start = 0;
         for (let i = 0; i < buf.length; i++) {

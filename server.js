@@ -118,6 +118,14 @@ function computeChunkHashesBuffer(buf) {
     const WINDOW = 64, MIN = 4096, MAX = 1 << 18, TRIG = 16383;
     const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
     const toHex = d => crypto.createHash('sha256').update(d).digest('hex');
+    // File nhỏ hơn MIN: chia cố định 64B/đoạn — phải khớp computeChunkHashes
+    // trong web3Service.js (rolling CTPH không cắt được file <4KB).
+    if (u8.length < MIN) {
+        const small = [];
+        for (let s = 0; s < u8.length; s += 64) small.push(toHex(u8.slice(s, s + 64)));
+        if (small.length === 0) small.push(toHex(u8));
+        return small.slice(0, 5000);
+    }
     const hashes = [];
     let rolling = 0, start = 0;
     for (let i = 0; i < u8.length; i++) {

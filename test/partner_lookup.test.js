@@ -52,3 +52,10 @@ test('server: /api/documents/:docId/status fallback sang PartnerDocument', () =>
     const block = server.match(/app\.get\('\/api\/documents\/:docId\/status'[\s\S]*?res\.json/)?.[0] || '';
     assert.match(block, /PartnerDocument\.findOne\(\{ docId \}\)/);
 });
+
+// File <4KB: rolling CTPH không cắt được → chỉ 1 chunk = hash toàn file,
+// "sửa nhẹ" không bao giờ match. Cả 2 phía phải chia cố định 64B/đoạn.
+test('chunk-hash: file nhỏ (<MIN) chia cố định 64B ở cả frontend lẫn server', () => {
+    assert.match(web3, /buf\.length < MIN[\s\S]*?s \+= 64/);
+    assert.match(server, /u8\.length < MIN[\s\S]*?s \+= 64/);
+});

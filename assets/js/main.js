@@ -1,5 +1,5 @@
 import { UI } from './uiHandler.js?v=20261122';
-import { Web3Service } from './web3Service.js?v=20261122';
+import { Web3Service } from './web3Service.js?v=20261229';
 import { ApiService } from './apiService.js?v=20261227';
 import { initDashboard } from './dashboard.js?v=20261229';
 import { esc } from './sanitize.js?v=20261122';
@@ -2473,22 +2473,27 @@ async function handleVerify() {
             }
             html += supersededHtml + chainStateHtml + traceHTML;
 
+            // Hiển thị NGAY toàn bộ bằng chứng trong 1 dialog duy nhất — trước
+            // đây phải bấm "Xem bằng chứng" lần 2 mới thấy chi tiết. Backend đã
+            // tự ghi TamperEvent + notify chủ sở hữu từ bước verifyWithBackend.
             Swal.fire({
                 icon: 'error', title: 'PHÁT HIỆN GIẢ MẠO!',
-                text: 'Mã băm không khớp với chuỗi khối!', 
+                html: `
+                    <p class="text-sm text-soft text-left mb-3">Mã băm không khớp với chuỗi khối — bằng chứng đối chiếu chi tiết bên dưới. Hệ thống đã <b>tự động ghi nhận vụ giả mạo</b> và thông báo cho chủ sở hữu tài liệu.</p>
+                    ${html}`,
                 background: 'var(--panel)', color: 'var(--ink)',
-                showCancelButton: true, confirmButtonText: 'Xem bằng chứng', cancelButtonText: 'Đóng', 
-                confirmButtonColor: 'var(--accent)', cancelButtonColor: 'var(--err)', reverseButtons: true
+                width: 'min(700px, 94vw)',
+                showCancelButton: true, confirmButtonText: 'Đóng', cancelButtonText: 'Sao chép bằng chứng',
+                confirmButtonColor: 'var(--accent)', cancelButtonColor: 'var(--faint)', reverseButtons: true
             }).then((res) => {
                 UI.updateProgress(0, "Hệ thống đang rảnh", "STANDBY");
-                if (res.isConfirmed) {
-                    Swal.fire({ 
-                        title: 'BÁO CÁO GIÁM ĐỊNH', html: html, 
-                        background: 'var(--panel)', color: 'var(--ink)', width: 'min(700px, 94vw)', confirmButtonColor: 'var(--faint)' 
-                    }).then(() => {
-                        if (fileInput) fileInput.value = '';
-                        UI.updateFileName('verifyFile');
-                    });
+                if (fileInput) fileInput.value = '';
+                UI.updateFileName('verifyFile');
+                if (res.dismiss === Swal.DismissReason.cancel) {
+                    const evidence = `DataIntegrity — Bằng chứng giả mạo\ndocId: ${docId}\nHash gốc (on-chain): ${originalHash}\nHash file nộp: ${currentHash}\nThời gian: ${new Date().toLocaleString('vi-VN')}`;
+                    (navigator.clipboard ? navigator.clipboard.writeText(evidence) : Promise.reject())
+                        .then(() => Swal.fire({ title: 'Đã sao chép', text: 'Bằng chứng đã vào clipboard.', icon: 'success', background: 'var(--panel)', color: 'var(--ink)', timer: 1500, showConfirmButton: false }))
+                        .catch(() => {});
                 }
             });
         }
