@@ -723,7 +723,9 @@ function renderPartnerOrgChips() {
     box.querySelectorAll('button[data-org]').forEach(b => b.addEventListener('click', () => selectPartnerOrg(b.dataset.org)));
 }
 
-window.filterHistoryTable = () => {
+// keepPage=true: gọi sau khi reload dữ liệu (auto-sync 10s) → giữ trang hiện
+// tại; gọi từ onkeyup/chọn chip (mặc định) → reset về trang 1 như cũ.
+window.filterHistoryTable = (keepPage) => {
     const input = document.getElementById('search-history-input')?.value.toLowerCase().trim() || '';
     document.querySelectorAll('#history-table-body tr').forEach(row => {
         row.style.display = matchTableRow(row, input) ? '' : 'none';
@@ -733,16 +735,16 @@ window.filterHistoryTable = () => {
         const orgOk = activePartnerOrg === 'all' || row.dataset.org === activePartnerOrg;
         row.style.display = orgOk && matchTableRow(row, input) ? '' : 'none';
     });
-    paginateTbody(document.getElementById('history-table-body'), 1);
-    paginateTbody(document.getElementById('partner-docs-body'), 1);
+    paginateTbody(document.getElementById('history-table-body'), keepPage ? undefined : 1);
+    paginateTbody(document.getElementById('partner-docs-body'), keepPage ? undefined : 1);
 };
 
-window.filterRevokedTable = () => {
+window.filterRevokedTable = (keepPage) => {
     const input = document.getElementById('search-revoked-input')?.value.toLowerCase().trim() || '';
     const rows = document.querySelectorAll('#revoked-table-body tr');
     rows.forEach(row => { row.style.display = matchTableRow(row, input) ? '' : 'none'; });
     const tb = document.getElementById('revoked-table-body');
-    if (tb) paginateTbody(tb, 1);
+    if (tb) paginateTbody(tb, keepPage ? undefined : 1);
 };
 
 function getShortError(err, customRevertMsg) {
@@ -3294,7 +3296,7 @@ async function loadTransactionHistory(onScan, opts = {}) {
         if (pBody) pBody.innerHTML = partnerHtml ||
             '<tr><td colspan="6" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-handshake empty-icon"></i><div class="empty-text">Chưa có tài liệu đối tác nào</div><div class="empty-hint">Tài liệu upload qua API key sẽ hiện tại đây</div></div></td></tr>';
         renderPartnerOrgChips();
-        filterHistoryTable();
+        filterHistoryTable(true); // reload dữ liệu → giữ trang, không reset về 1
         fillTxFees(tbody); // điền phí gas sau khi render — không chặn bảng
         if (pBody) fillTxFees(pBody);
     } catch (err) {
@@ -3446,7 +3448,7 @@ async function loadRevokedHistory(onScan, opts = {}) {
             tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-10"><div class="empty"><i class="fa-solid fa-shield-halved empty-icon"></i><div class="empty-text">Chưa có tài liệu nào bị thu hồi</div><div class="empty-hint">Tài liệu bị vô hiệu hóa sẽ lưu tại đây</div></div></td></tr>';
         } else {
             tbody.innerHTML = html;
-            filterRevokedTable();
+            filterRevokedTable(true); // reload dữ liệu → giữ trang, không reset về 1
         }
     } catch (_) { 
         tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-10 text-center text-err">Lỗi kết nối RPC.</td></tr>'; 
