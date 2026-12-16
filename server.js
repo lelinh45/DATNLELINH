@@ -111,6 +111,29 @@ function sizeStringToMB(s) {
     return n; // "x MB" hoặc số bytes nhỏ lẻ coi như MB
 }
 
+// Chunk-hash CTPH phía server — phải KHỚP thuật toán computeChunkHashes
+// trong assets/js/web3Service.js (rolling checksum, cùng WINDOW/MIN/MAX/TRIG)
+// để file up qua cổng đối tác so khớp được với file up qua app chính.
+function computeChunkHashesBuffer(buf) {
+    const WINDOW = 64, MIN = 4096, MAX = 1 << 18, TRIG = 16383;
+    const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    const toHex = d => crypto.createHash('sha256').update(d).digest('hex');
+    const hashes = [];
+    let rolling = 0, start = 0;
+    for (let i = 0; i < u8.length; i++) {
+        rolling += u8[i] - (i >= WINDOW ? u8[i - WINDOW] : 0);
+        const len = i - start + 1;
+        if (len >= MAX || (len >= MIN && (rolling & TRIG) === TRIG)) {
+            hashes.push(toHex(u8.slice(start, i + 1)));
+            start = i + 1;
+        }
+    }
+    if (start < u8.length || hashes.length === 0) {
+        hashes.push(toHex(u8.slice(start)));
+    }
+    return hashes.slice(0, 5000);
+}
+
 async function getIpfsUsageBytes() {
     try {
         const r = await axios.get('https://api.pinata.cloud/data/userPinnedDataTotal', {
@@ -1135,6 +1158,13 @@ app.get('/api/documents/lookup', async (req, res) => {
             requiredThreshold: Number(f.requiredThreshold) || 0,
             signerCount: Array.isArray(f.requiredSigners) ? f.requiredSigners.length : 0
         });
+        // Tài liệu đối tác (up qua /api/v1 bằng API key) cũng phải tra được —
+        // trước đây lookup chỉ tìm Batch nên file đối tác "vô hình" khi verify.
+        const pickPartner = d => ({
+            docId: d.docId, fileName: d.fileName || '', uploader: d.orgName || '',
+            orgName: d.orgName || '', isPartner: true, isSharedRef: !!d.isSharedRef,
+            isRevoked: !!d.isRevoked, revocationReason: d.revocationReason || ''
+        });
         const byHash = [], byName = [];
 
         if (hash) {
@@ -1142,6 +1172,9 @@ app.get('/api/documents/lookup', async (req, res) => {
             for (const b of batches) for (const f of b.files) {
                 if ((f.fileHash || '').toLowerCase() === hash) byHash.push(pick(f, b.uploader));
             }
+            const partners = await PartnerDocument.find({ fileHash: hash })
+                .select('docId fileName orgName isRevoked revocationReason isSharedRef').lean();
+            for (const d of partners) byHash.push(pickPartner(d));
         }
         // Chỉ tra theo tên khi hash không khớp — phục vụ phát hiện file bị sửa
         const bySimilar = [];
@@ -1169,6 +1202,24 @@ app.get('/api/documents/lookup', async (req, res) => {
                     bySimilar.push(pick(f, b.uploader));
                     if (bySimilar.length >= 10) break;
                 }
+            }
+            // Cùng logic tên cho tài liệu đối tác — field nằm top-level
+            // (fileName/docId) chứ không lồng trong files[] như Batch.
+            const pOr = [
+                { fileName: re }, { docId: re }, { docId: reDoc },
+                ...tokenRes.flatMap(tr => [{ fileName: tr }, { docId: tr }])
+            ];
+            const partners = await PartnerDocument.find({ $or: pOr })
+                .select('docId fileName orgName isRevoked revocationReason isSharedRef')
+                .limit(20).lean();
+            for (const d of partners) {
+                const dl = (d.docId || '').toLowerCase();
+                const fl = (d.fileName || '').toLowerCase();
+                const base = dl.replace(/_\d+$/, '');
+                const hit = pickPartner(d);
+                if (fl === name || dl === name || base === name) byName.push(hit);
+                else if (tokenRes.some(tr => tr.test(fl) || tr.test(base))) bySimilar.push(hit);
+                if (byName.length + bySimilar.length >= 20) break;
             }
         }
         // Bổ sung thông tin "đã có bản mới" — bản kế nhiệm có thể nằm ở batch
@@ -1215,24 +1266,35 @@ app.post('/api/documents/lookup-similar', async (req, res) => {
             probe.add(c.toLowerCase());
         }
 
-        const candidates = await Batch.find({ 'files.chunkHashes': { $in: [...probe] } })
-            .select('uploader files').limit(50).lean();
-        const matches = [];
-        for (const b of candidates) for (const f of b.files) {
+        const scoreDoc = (f, uploader, extra) => {
             const stored = f.chunkHashes || [];
-            if (!stored.length) continue;
+            if (!stored.length) return null;
             const st = new Set(stored.map(h => String(h).toLowerCase()));
             let shared = 0;
             for (const h of probe) if (st.has(h)) shared++;
             // Độ tương đồng = tỉ lệ chunk trùng trên tập lớn hơn
             const score = shared / Math.max(probe.size, st.size);
-            if (score >= 0.4) {
-                matches.push({
-                    docId: f.docId, fileName: f.fileName || '', uploader: b.uploader || '',
-                    isRevoked: !!f.isRevoked, revocationReason: f.revocationReason || '',
-                    score: Math.round(score * 100)
-                });
-            }
+            if (score < 0.4) return null;
+            return {
+                docId: f.docId, fileName: f.fileName || '', uploader: uploader || '',
+                isRevoked: !!f.isRevoked, revocationReason: f.revocationReason || '',
+                score: Math.round(score * 100), ...(extra || {})
+            };
+        };
+
+        const candidates = await Batch.find({ 'files.chunkHashes': { $in: [...probe] } })
+            .select('uploader files').limit(50).lean();
+        const matches = [];
+        for (const b of candidates) for (const f of b.files) {
+            const m = scoreDoc(f, b.uploader);
+            if (m) matches.push(m);
+        }
+        // Tài liệu đối tác cũng lưu chunkHashes → so được nội dung tương tự
+        const pCandidates = await PartnerDocument.find({ chunkHashes: { $in: [...probe] } })
+            .select('docId fileName orgName isRevoked revocationReason isSharedRef chunkHashes').limit(50).lean();
+        for (const d of pCandidates) {
+            const m = scoreDoc(d, d.orgName, { orgName: d.orgName || '', isPartner: true, isSharedRef: !!d.isSharedRef });
+            if (m) matches.push(m);
         }
         matches.sort((a, b) => b.score - a.score);
         res.json({ success: true, matches: matches.slice(0, 10) });
@@ -1251,12 +1313,16 @@ app.get('/api/documents/:docId/status', requireAuth, async (req, res) => {
         }
         const batch = await Batch.findOne({ "files.docId": docId }).lean();
         const file = batch && batch.files.find(f => f.docId === docId);
+        // Fallback sang tài liệu đối tác — trước đây status "mù" với
+        // PartnerDocument nên verify file đối tác không thấy trạng thái thu hồi.
+        const pdoc = file ? null : await PartnerDocument.findOne({ docId })
+            .select('isRevoked revocationReason orgName').lean();
         res.json({
             success: true,
-            isRevoked: !!(file && file.isRevoked),
-            revocationReason: file ? (file.revocationReason || '') : null,
+            isRevoked: !!(file ? file.isRevoked : (pdoc && pdoc.isRevoked)),
+            revocationReason: file ? (file.revocationReason || '') : (pdoc ? (pdoc.revocationReason || '') : null),
             visibility: (file && file.visibility) || 'private',
-            uploader: batch ? (batch.uploader || '') : ''
+            uploader: batch ? (batch.uploader || '') : (pdoc ? (pdoc.orgName || '') : '')
         });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Lỗi truy vấn trạng thái' });
@@ -1990,6 +2056,7 @@ app.post('/api/v1/documents', requireApiKey, uploadSingle('document'), async (re
         }
 
         const fileHash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
+        const chunkHashes = computeChunkHashesBuffer(req.file.buffer);
         const safeFileName = (req.file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '') || 'file').substring(0, 100);
         const documentId = `${safeFileName}_${Date.now()}`;
 
@@ -2018,7 +2085,9 @@ app.post('/api/v1/documents', requireApiKey, uploadSingle('document'), async (re
                         const src = srcPartner || (srcBatch && srcBatch.files && srcBatch.files[0]) || null;
                         await PartnerDocument.create({
                             docId: documentId, apiKeyId: req.apiKey._id, orgName: req.apiKey.name,
-                            fileName: req.file.originalname, fileHash, fileSize: req.file.size,
+                            fileName: req.file.originalname, fileHash,
+                            chunkHashes: (src && src.chunkHashes) || chunkHashes,
+                            fileSize: req.file.size,
                             ipfsCID: od.ipfsURI ? od.ipfsURI.replace('ipfs://', '') : (src && src.ipfsCID) || '',
                             encKey: (src && src.encKey) || '', txHash: '',
                             refDocId: dupDocId, isSharedRef: true
@@ -2074,7 +2143,7 @@ app.post('/api/v1/documents', requireApiKey, uploadSingle('document'), async (re
 
         await PartnerDocument.create({
             docId: documentId, apiKeyId: req.apiKey._id, orgName: req.apiKey.name,
-            fileName: req.file.originalname, fileHash, fileSize: req.file.size,
+            fileName: req.file.originalname, fileHash, chunkHashes, fileSize: req.file.size,
             ipfsCID, encKey: selfKey ? undefined : wrapKey(secretKey), txHash,
             selfCustody: !!selfKey
         });

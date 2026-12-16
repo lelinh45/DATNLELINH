@@ -8,6 +8,7 @@ const partnerDocSchema = new mongoose.Schema({
     orgName: { type: String, default: '' },
     fileName: String,
     fileHash: String,
+    chunkHashes: [String], // chunk-hash CTPH — để lookup-similar so nội dung giống app chính
     fileSize: Number,
     ipfsCID: String,
     encKey: String, // AES key bọc MASTER_KEY — giống cơ chế escrow của luồng web
