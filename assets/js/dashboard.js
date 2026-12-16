@@ -35,6 +35,7 @@ let _dayUnknown = null;    // [dayIndex] -> {count, docIds[]} — event thiếu 
 let _winEnd = null;
 let _winFocus = -1;
 let _dayBounds = null;
+let _edgeEnd = null; // maxEnd của lần render trước — biết user có đang ở "mép mới nhất" không
 
 const $ = (id) => document.getElementById(id);
 function dbg(msg) { window.__dashDebug = msg; }
@@ -107,6 +108,9 @@ async function loadChain() {
     _metrics = metrics || null;
     _added = added || [];
     _revoked = revoked || [];
+    // Bounds ngày data phải tính lại mỗi lần load — upload mới làm maxEnd
+    // tiến, cache cũ sẽ khóa cửa sổ biểu đồ ở ngày cũ mãi mãi
+    _dayBounds = null;
     // Block gần nhất cho system panel — 1 call nhẹ
     try { _latestBlock = await web3.provider.getBlockNumber(); } catch {}
     _errors.chain = false;
@@ -317,7 +321,14 @@ async function renderChart() {
     const bounds = await dataDayBounds();
     const todayMid = dayMid(new Date());
     const maxEnd = bounds ? bounds.max : todayMid;
-    if (!_winEnd || _winEnd > maxEnd) _winEnd = maxEnd;
+    // Đang ở "mép mới nhất" (winEnd == maxEnd lần trước, hoặc chưa từng lùi
+    // ngày) → bám theo data mới nhất. User đã lùi/lịch sang ngày cũ → giữ
+    // nguyên vị trí, họ tự bấm › để quay lại.
+    const atEdge = !_winEnd
+        || (_edgeEnd != null && _winEnd.getTime() >= _edgeEnd.getTime())
+        || _winEnd.getTime() === maxEnd.getTime();
+    if (atEdge || _winEnd > maxEnd) _winEnd = maxEnd;
+    _edgeEnd = maxEnd;
     const winEnd = _winEnd;
     const winStart = new Date(winEnd.getTime() - (CHART_DAYS - 1) * DAY_MS);
     const cutoff = Math.floor(winStart.getTime() / 1000);
@@ -826,7 +837,7 @@ export function initDashboard(ctx) {
         _metrics = null; _added = []; _revoked = []; _batches = [];
         _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
         _errors = {}; _blockTs = {}; _latestBlock = null; _lastRefresh = 0;
-        _dayActors = null; _dayUnknown = null; _winEnd = null; _winFocus = -1; _dayBounds = null;
+        _dayActors = null; _dayUnknown = null; _winEnd = null; _winFocus = -1; _dayBounds = null; _edgeEnd = null;
     }
     if (!_listenerBound) {
         _listenerBound = true;
@@ -879,5 +890,5 @@ export function resetDashboard() {
     _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
     _errors = {}; _blockTs = {}; _latestBlock = null;
     _lastRefresh = 0; _inflight = null; _dayActors = null; _dayUnknown = null;
-    _winEnd = null; _winFocus = -1; _dayBounds = null;
+    _winEnd = null; _winFocus = -1; _dayBounds = null; _edgeEnd = null;
 }
