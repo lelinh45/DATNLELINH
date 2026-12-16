@@ -413,7 +413,7 @@ async function renderChart() {
     const plotH = H - padB - padT;
     const plotW = W - padL - 4;
     const slot = plotW / CHART_DAYS;
-    const bw = Math.max(2, slot * 0.62);
+    const bw = Math.max(3, slot * 0.68);
     const yOf = (v) => padT + plotH - (v / max) * plotH;
     // Mốc trục Y: max nhỏ → mọi số nguyên; max lớn → ~5 mốc đều nhau
     let yticks;
@@ -451,21 +451,19 @@ async function renderChart() {
         const isF = i === focus;
         dayHits += `<rect class="bdi-dayhit" data-act="dash-day" data-i="${i}" x="${hx.toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}" fill="${isF ? 'var(--accent-soft)' : 'transparent'}" opacity="${isF ? '0.55' : '1'}"><title>${fmtD(hd)} — bấm xem chi tiết</title></rect>`;
     }
-    // Nhãn trục X: mỗi ~5 ngày + vạch dọc mờ để đối chiếu cột ↔ ngày
+    // Nhãn trục X: MỖI cột 1 ngày — số ngày in ngay dưới từng cột + vạch
+    // mốc ở đáy. Ngày đầu tháng tô accent đậm. Trước chỉ ~7 nhãn/30 cột
+    // nên bar trông "lơ lửng" không quy được về ngày → nhìn như lệch cột.
     let labels = '';
-    const xLabel = (i) => {
+    let prevMonth = -1;
+    for (let i = 0; i < CHART_DAYS; i++) {
         const d = new Date(winEnd.getTime() - (CHART_DAYS - 1 - i) * DAY_MS);
         const x = padL + i * slot + slot / 2;
-        return { x, txt: `${d.getDate()}/${d.getMonth() + 1}` };
-    };
-    for (let i = 0; i < CHART_DAYS; i += 5) {
-        const { x, txt } = xLabel(i);
-        labels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1" opacity="0.5"/>` +
-            `<text x="${x.toFixed(1)}" y="${H - 4}" font-size="9" fill="var(--faint)" text-anchor="middle">${txt}</text>`;
+        const newMonth = d.getMonth() !== prevMonth;
+        prevMonth = d.getMonth();
+        labels += `<line x1="${x.toFixed(1)}" y1="${padT + plotH}" x2="${x.toFixed(1)}" y2="${padT + plotH + 3}" stroke="var(--line-strong)" stroke-width="1" opacity="0.7"/>` +
+            `<text x="${x.toFixed(1)}" y="${H - 5}" font-size="8" fill="${newMonth ? 'var(--accent)' : 'var(--faint)'}" text-anchor="middle"${newMonth ? ' font-weight="700"' : ''}>${d.getDate()}</text>`;
     }
-    { const { x, txt } = xLabel(CHART_DAYS - 1);
-      labels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1" opacity="0.5"/>` +
-        `<text x="${x.toFixed(1)}" y="${H - 4}" font-size="9" fill="var(--faint)" text-anchor="middle">${txt}</text>`; }
     const navBtn = (act, icon, dis, title) =>
         `<button type="button" data-act="${act}" ${dis ? 'disabled' : ''} class="absolute top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full border border-line bg-panel text-muted hover:text-ink hover:border-line-strong transition disabled:opacity-40 disabled:cursor-not-allowed text-xs shadow-sm ${act === 'dash-prev' ? 'left-0.5' : 'right-0.5'}" title="${title}"><i class="fa-solid ${icon} text-[10px]"></i></button>`;
     box.innerHTML = `
