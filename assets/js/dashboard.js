@@ -24,7 +24,7 @@ let _added = [];           // DocumentAdded events
 let _revoked = [];         // DocumentRevoked events
 let _batches = [];         // MongoDB batches
 let _partnerDocs = {};     // docId -> orgName
-let _admin = { pending: null, sessions: null, keys: null };
+let _admin = { pending: null, sessions: null, keys: null, sigAnalysis: null };
 let _errors = {};          // src -> true
 let _blockTs = {};         // blockNumber -> unix ts (session)
 let _docTs = null;         // docId -> unix ts (persist localStorage)
@@ -129,17 +129,19 @@ async function loadDb() {
 
 async function loadAdmin() {
     // Chỉ gọi khi ADMIN — User/Viewer không bắn request gây 403
-    const [pending, sessions, keys] = await Promise.allSettled([
+    const [pending, sessions, keys, sigAnalysis] = await Promise.allSettled([
         _ctx.api.getPendingWallets(),
         _ctx.api.getSessions(),
         _ctx.api.listApiKeys(),
+        _ctx.api.getSignatureAnalysis ? _ctx.api.getSignatureAnalysis() : Promise.resolve(null),
     ]);
     _admin = {
         pending: pending.status === 'fulfilled' ? pending.value : null,
         sessions: sessions.status === 'fulfilled' ? (sessions.value?.sessions || []) : null,
         keys: keys.status === 'fulfilled' ? keys.value : null,
+        sigAnalysis: sigAnalysis.status === 'fulfilled' ? sigAnalysis.value : null,
     };
-    _errors.admin = (_admin.pending === null && _admin.sessions === null && _admin.keys === null);
+    _errors.admin = (_admin.pending === null && _admin.sessions === null && _admin.keys === null && _admin.sigAnalysis === null);
 }
 
 // Timeout mỗi nguồn — fetch của apiService không có AbortSignal, 1 request
@@ -208,6 +210,8 @@ function renderAdminRow() {
     }
     const pending = _admin.pending;
     const keys = _admin.keys;
+    const sig = _admin.sigAnalysis;
+    const sigAnomalies = sig && sig.stats ? sig.stats.anomalies : null;
     const activeKeys = Array.isArray(keys) ? keys.filter(k => !k.revoked) : null;
     // Ví hoạt động: địa chỉ distinct xuất hiện trong event đóng dấu/thu hồi on-chain
     const actors = new Set();
@@ -220,7 +224,8 @@ function renderAdminRow() {
     row.innerHTML =
         cell(pending === null ? '—' : pending.length, 'Ví chờ duyệt', 'Chờ admin duyệt', `switchUI('tab-roles', document.getElementById('nav-roles'))`) +
         cell(_errors.chain ? '—' : actors.size, 'Ví hoạt động', 'Địa chỉ distinct trong event', `switchUI('tab-history', document.getElementById('nav-history'))`) +
-        cell(activeKeys === null ? '—' : activeKeys.length, 'API key active', 'Chưa thu hồi', `switchUI('tab-apikeys', document.getElementById('nav-apikeys'))`);
+        cell(activeKeys === null ? '—' : activeKeys.length, 'API key active', 'Chưa thu hồi', `switchUI('tab-apikeys', document.getElementById('nav-apikeys'))`) +
+        cell(sigAnomalies === null ? '—' : sigAnomalies, 'Chữ ký bất thường', 'Đa chữ ký pending', `window.scrollToSigPanel && window.scrollToSigPanel()`);
 }
 
 function relTime(ts) {
@@ -762,6 +767,7 @@ function renderRole() {
                 <div class="flex justify-between"><span class="text-faint text-xs">Phiên hoạt động (24h)</span><span class="text-ink font-semibold">${sessions === null ? '—' : sessions.length}</span></div>
                 ${recent.map(s => `<div class="text-[11px] text-muted pl-3 border-l-2 border-line">${esc(s.deviceLabel || 'Thiết bị không rõ')} · ${esc(s.current ? 'hiện tại' : relTime(s.lastSeen ? s.lastSeen / 1000 : null))}</div>`).join('')}
                 <div class="flex justify-between pt-1 border-t border-line"><span class="text-faint text-xs">API key dùng gần nhất</span><span class="text-ink font-semibold text-xs">${lastKey ? esc(new Date(lastKey.lastUsedAt).toLocaleString('vi-VN')) : '—'}</span></div>
+                ${renderSigAnalysis()}
             </div>`}`;
         return;
     }
@@ -782,6 +788,42 @@ function renderRole() {
         return;
     }
     box.classList.add('hidden'); // Viewer: chỉ system panel
+}
+
+const SIG_TYPE_LABEL = {
+    bad_signature: 'Chữ ký giả',
+    not_required_signer: 'Sai người ký',
+    self_signed: 'Tự ký tài liệu',
+    stale_metadata: 'Metadata cũ',
+    content_reuse: 'Tái sử dụng nội dung',
+    doc_unavailable: 'Mất doc trên chain'
+};
+const SIG_SEV_COLOR = { high: 'text-err', medium: 'text-warn', low: 'text-faint' };
+
+function renderSigAnalysis() {
+    const sig = _admin.sigAnalysis;
+    if (sig === null || sig === undefined) {
+        return `<div class="pt-2 border-t border-line"><div class="text-[11px] font-bold text-faint uppercase mb-1">Phân tích chữ ký số</div><div class="text-[11px] text-faint">—</div></div>`;
+    }
+    if (!sig.success) {
+        return `<div class="pt-2 border-t border-line"><div class="text-[11px] font-bold text-faint uppercase mb-1">Phân tích chữ ký số</div><div class="text-[11px] text-faint">Không khả dụng</div></div>`;
+    }
+    const st = sig.stats || {};
+    const list = Array.isArray(sig.anomalies) ? sig.anomalies : [];
+    const rows = list.slice(0, 5).map(a => `
+        <div class="flex items-start gap-2 text-[11px] py-1 border-b border-line/50 last:border-0">
+            <span class="${SIG_SEV_COLOR[a.severity] || 'text-faint'} font-bold shrink-0">${esc(SIG_TYPE_LABEL[a.type] || a.type)}</span>
+            <span class="text-muted truncate" title="${esc(a.detail || '')}">${esc(shortId(a.docId))} · ${esc(shortAddr(a.signer))}</span>
+        </div>`).join('');
+    return `
+        <div class="pt-2 border-t border-line">
+            <div class="text-[11px] font-bold text-faint uppercase mb-1">Phân tích chữ ký số</div>
+            <div class="text-[11px] text-muted">${st.totalSignatures ?? 0} chữ ký · ${st.documents ?? 0} tài liệu · ${st.uniqueSigners ?? 0} ví</div>
+            ${list.length === 0
+                ? '<div class="text-[11px] text-ok mt-1"><i class="fa-solid fa-circle-check mr-1"></i>Không phát hiện bất thường</div>'
+                : `<div class="text-[11px] text-warn mt-1 font-semibold">${list.length} bất thường:</div>${rows}${list.length > 5 ? `<div class="text-[10px] text-faint mt-1">+${list.length - 5} mục khác</div>` : ''}`}
+            <div class="text-[10px] text-faint mt-1">Chỉ cover chữ ký đang chờ (chưa seal)</div>
+        </div>`;
 }
 
 function renderDetail() {
@@ -824,6 +866,11 @@ function renderAll() {
     renderChart(); // async — tự quản skeleton, không chặn KPI
 }
 
+// Cuộn tới panel "Tổng quan quản trị" (chứa phân tích chữ ký số)
+window.scrollToSigPanel = () => {
+    document.getElementById('dash-role')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+
 // ---------------- PUBLIC API ----------------
 
 export function initDashboard(ctx) {
@@ -833,7 +880,7 @@ export function initDashboard(ctx) {
     if (accountChanged) {
         // Đổi ví → reset toàn bộ state + cache phiên
         _metrics = null; _added = []; _revoked = []; _batches = [];
-        _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
+        _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null, sigAnalysis: null };
         _errors = {}; _blockTs = {}; _latestBlock = null; _lastRefresh = 0;
         _dayActors = null; _dayUnknown = null; _winEnd = null; _winFocus = -1; _dayBounds = null; _edgeEnd = null;
     }
@@ -885,7 +932,7 @@ export function refreshDashboard(force = false) {
 export function resetDashboard() {
     _ctx = null;
     _metrics = null; _added = []; _revoked = []; _batches = [];
-    _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null };
+    _partnerDocs = {}; _admin = { pending: null, sessions: null, keys: null, sigAnalysis: null };
     _errors = {}; _blockTs = {}; _latestBlock = null;
     _lastRefresh = 0; _inflight = null; _dayActors = null; _dayUnknown = null;
     _winEnd = null; _winFocus = -1; _dayBounds = null; _edgeEnd = null;

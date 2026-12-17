@@ -34,6 +34,7 @@ import SupportMessage from './models/SupportMessage.js';
 import { createChat } from './chat.js';
 import { createChatBot } from './bot.js';
 import { sealDomain, sealMessage, isValidSealSignature, recoverSealSigner } from './sealVerify.js';
+import { analyzeSignatures } from './signatureAnalysis.js';
 import { createAuth } from './auth.js';
 import { buildVersionChain } from './lineage.js';
 
@@ -1435,7 +1436,13 @@ app.post('/api/documents/:docId/signature', sigLimiter, requireAuth, async (req,
         }
 
         try {
-            await PendingSignature.create({ docId, signerAddress: signerLc, signature });
+            // Snapshot metadata on-chain lúc ký — signatureAnalysis dùng để
+            // detect doc bị thay đổi sau khi người ta đã ký.
+            await PendingSignature.create({
+                docId, signerAddress: signerLc, signature,
+                fileHash: doc.fileHash, ipfsURI: doc.ipfsURI,
+                expiresAt: Number(doc.expiresAt || 0), previousDocId: doc.previousDocId || ''
+            });
         } catch (e) {
             if (e && e.code === 11000) {
                 return res.status(409).json({ success: false, message: 'Ví này đã nộp chữ ký cho tài liệu rồi' });
@@ -1492,6 +1499,39 @@ app.get('/api/documents/:docId/signatures', sigLimiter, requireAuth, async (req,
         });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Lỗi truy vấn chữ ký' });
+    }
+});
+
+// =====================================================================
+// PHÂN TÍCH CHỮ KÝ SỐ XUYÊN TÀI LIỆU — QUẢN LÝ/ADMIN only.
+// Đối chiếu PendingSignature (Mongo) với doc on-chain: chữ ký giả,
+// người ký ngoài requiredSigners, tự ký, metadata cũ, tái sử dụng
+// chữ ký cho nội dung trùng, doc mất trên chain. Logic phân tích nằm
+// trong signatureAnalysis.js (pure, unit-tested); route này chỉ nạp
+// dữ liệu: sigs từ Mongo + doc on-chain (1 lần/docId, cache trong Map).
+// Giới hạn: chỉ cover chữ ký PENDING — chữ ký đã seal không truy vết
+// được địa chỉ từng người từ event on-chain.
+// =====================================================================
+app.get('/api/signatures/analysis', sigLimiter, requireAuth, requireRole('QUẢN LÝ'), async (req, res) => {
+    try {
+        const sigs = await PendingSignature.find().sort({ createdAt: 1 }).lean();
+        const docIds = [...new Set(sigs.map(s => s.docId))];
+        const docs = new Map();
+        // Đọc on-chain song song nhưng giới hạn burst — mỗi getDocument 1 RPC
+        for (let i = 0; i < docIds.length; i += 10) {
+            await Promise.all(docIds.slice(i, i + 10).map(async (id) => {
+                try { docs.set(id, await getSealDocOnChain(id)); }
+                catch (e) { docs.set(id, null); }
+            }));
+        }
+        const chainId = (await provider.getNetwork()).chainId;
+        const result = analyzeSignatures(sigs, docs, {
+            chainId,
+            verifyingContract: CONTRACT_ADDRESS
+        });
+        res.json({ success: true, ...result });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Lỗi phân tích chữ ký' });
     }
 });
 

@@ -283,6 +283,15 @@ export const ApiService = {
         } catch { return null; }
     },
 
+    // Phân tích chữ ký số xuyên tài liệu (QUẢN LÝ+) — {stats, anomalies, signers}
+    async getSignatureAnalysis() {
+        try {
+            const res = await fetch(`${CONFIG.API_BASE}/signatures/analysis`, { headers: authHeaders() });
+            if (!res.ok) return null;
+            return await res.json();
+        } catch { return null; }
+    },
+
     // Map docId -> orgName của tài liệu đối tác (server ký on-chain hộ) —
     // sổ cái hiện badge "ĐỐI TÁC" thay vì nhầm là doc của ví ADMIN
     async getPartnerDocs() {
